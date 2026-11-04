@@ -102,7 +102,7 @@ experiments/        # sweep.py (plateau robustness), regime_sweep.py (value of r
 scripts/            # download_data.py, simulate_90d.py — runnable entry points that sys.path-insert src/
 docs/               # STRATEGY.md (v2 rationale), DESIGN.md (Trend Rider contract), engine.js, GitHub Pages site
 config.yaml         # all reproducible run parameters (secrets NEVER here — env vars only)
-DEPLOY.md           # repo push, GitHub Pages, real-data reproduction, testnet paper trading
+DEPLOY.md           # install, reproduce results, browser simulator, testnet paper trading
 data/               # downloaded klines CSVs + .manifest.json sidecars (CSVs gitignored)
 state/              # journal.csv + overlay_state.json (gitignored — and must be BACKED UP)
 reports/            # generated plots and validate.md (gitignored)
@@ -294,10 +294,8 @@ concatenation inside a list/tuple must be parenthesised (ISC004).
 
 ## Deployment
 
-`DEPLOY.md` is the source of truth. The three deliverables: the GitHub repo
-(CI as above), the **GitHub Pages site** (repo Settings → Pages → deploy from
-branch `main`, folder `/docs` — serves `index.html` + `simulator.html`, where
-the simulator fetches Binance public klines in the visitor's browser with a
-CSV-upload fallback), and an optional paper-trading instance on the testnet.
+See `DEPLOY.md`. GitHub Pages serves `docs/` (`index.html` + `simulator.html`);
+the simulator fetches Binance public klines in the visitor's browser, with a
+CSV-upload fallback. Paper trading on the testnet is optional.
 
 
