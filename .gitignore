@@ -23,3 +23,5 @@ state/
 data/*.csv
 !data/.gitkeep
 .claude/
+AGENTS.md
+CLAUDE.md
