@@ -1,27 +1,21 @@
+# Byte-compiled / Python
 __pycache__/
 *.py[cod]
 *.egg-info/
-.eggs/
-build/
-dist/
-.env
-.venv/
-venv/
 .pytest_cache/
 .ruff_cache/
-# generated reports are throwaway, except the committed validation results
-reports/*
-!reports/validate.md
-!reports/validate_*.png
-!reports/regime_sweep.md
-!reports/plateau_hunt.md
-!reports/plateau_hunt.csv
-!reports/plateau_holdout.md
-# journal.csv + overlay_state.json: operational, never committed, but BACK IT UP
-# (losing the journal resets the human's measured track record — DESIGN.md §6.1)
+build/
+dist/
+
+# Secrets & local runtime state (NEVER commit secrets)
+.env
 state/
+
+# Downloaded market data & sqlite telemetry
 data/*.csv
+data/*.npz
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
 !data/.gitkeep
-.claude/
-AGENTS.md
-CLAUDE.md
+!data/*.manifest.json

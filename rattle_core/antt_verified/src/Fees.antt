@@ -1,0 +1,105 @@
+-- Microstructure fee, spread, Cont-Kukanov-Stoikov adverse selection,
+-- Almgren-Chriss square-root market impact, and optimal Maker/Taker selection.
+-- Fixed-point scale: 1 bps = 1, 100% = 10000 bps.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use cond
+from std.Path use ◌≡◌
+
+abbrev pub BPS_SCALE : ℕ
+BPS_SCALE = 10000
+
+abbrev pub min_n : ℕ → ℕ → ℕ
+min_n a b = cond (leb a b) a b
+
+abbrev pub max_n : ℕ → ℕ → ℕ
+max_n a b = cond (leb a b) b a
+
+-- Integer square-root impact in bps:
+--   impact_bps = (impact_eta_bps * vol_bps * sqrt_part_thousandths) / 100000
+-- where impact_eta_bps = 100 * eta (e.g. 45 => 0.45), vol_bps = bar vol in bps,
+-- and sqrt_part_thousandths = floor(sqrt(participation_ppm)) in [0, 1000].
+abbrev pub sqrt_impact_bps : ℕ → ℕ → ℕ → ℕ
+sqrt_impact_bps eta_bps vol_bps sqrt_part =
+  (eta_bps * vol_bps * sqrt_part) / 100000
+
+-- Taker one-way friction in bps: exchange taker fee + half-spread + market impact.
+abbrev pub taker_friction_bps : ℕ → ℕ → ℕ → ℕ
+taker_friction_bps taker_fee half_spread impact =
+  taker_fee + half_spread + impact
+
+-- Cont-Kukanov-Stoikov adverse selection bps for passive limit posting.
+abbrev pub adverse_selection_bps : ℕ → ℕ → ℕ
+adverse_selection_bps adv_coeff_bps toxicity_bps =
+  (adv_coeff_bps * toxicity_bps) / BPS_SCALE
+
+-- Expected passive maker one-way friction in bps.
+abbrev pub maker_expected_friction_bps : ℕ → ℕ → ℕ → ℕ
+maker_expected_friction_bps maker_fee adv_sel miss_penalty =
+  maker_fee + adv_sel + miss_penalty
+
+-- Execution mode selector:
+--   0 = MAKER_POST_ONLY when urgency <= max_passive_urgency and maker <= taker
+--   1 = TAKER_MARKET otherwise.
+abbrev pub choose_exec_mode : ℕ → ℕ → ℕ → ℕ → ℕ
+choose_exec_mode urgency max_passive maker_bps taker_bps =
+  cond (leb urgency max_passive)
+    (cond (leb maker_bps taker_bps) 0 1)
+    1
+
+abbrev pub select_exec_cost_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+select_exec_cost_bps urgency max_passive maker_bps taker_bps =
+  cond (leb urgency max_passive)
+    (cond (leb maker_bps taker_bps) maker_bps taker_bps)
+    taker_bps
+
+-- Exact one-way trade friction in equity units (scale 10^6):
+--   cost = (equity * turnover_bps * friction_bps) / 100000000
+abbrev pub trade_cost_units : ℕ → ℕ → ℕ → ℕ
+trade_cost_units equity turnover_bps friction_bps =
+  (equity * turnover_bps * friction_bps) / 100000000
+
+-- ============================================================================
+-- Machine-Checked Honesty Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Higher exchange taker fees NEVER reduce execution friction.
+pub taker_monotone_fee : (f1 f2 s imp : ℕ) → f1 ≤ f2 →
+  taker_friction_bps f1 s imp ≤ taker_friction_bps f2 s imp
+taker_monotone_fee f1 f2 s imp h = omega h
+
+-- Theorem 2: Wider bid-ask half-spreads NEVER reduce execution friction.
+pub taker_monotone_spread : (f s1 s2 imp : ℕ) → s1 ≤ s2 →
+  taker_friction_bps f s1 imp ≤ taker_friction_bps f s2 imp
+taker_monotone_spread f s1 s2 imp h = omega h
+
+-- Theorem 3: Higher market impact NEVER reduces execution friction.
+pub taker_monotone_impact : (f s i1 i2 : ℕ) → i1 ≤ i2 →
+  taker_friction_bps f s i1 ≤ taker_friction_bps f s i2
+taker_monotone_impact f s i1 i2 h = omega h
+
+-- Theorem 4: Higher adverse selection or miss penalty NEVER reduces maker cost.
+pub maker_monotone_adverse : (mf a1 a2 mp : ℕ) → a1 ≤ a2 →
+  maker_expected_friction_bps mf a1 mp ≤ maker_expected_friction_bps mf a2 mp
+maker_monotone_adverse mf a1 a2 mp h = omega h
+
+-- Theorem 5: Optimal passive/aggressive selector NEVER exceeds taker cost.
+pub select_never_worse_than_taker : (u umax mk tk : ℕ) →
+  select_exec_cost_bps u umax mk tk ≤ tk
+select_never_worse_than_taker u umax mk tk = grind
+
+-- Theorem 6: When passive posting is allowed (u <= umax), selected cost is
+-- bounded above by BOTH maker expected cost and taker cost (exact minimum).
+pub select_optimal_when_passive_allowed : (u umax mk tk : ℕ) → u ≤ umax →
+  (select_exec_cost_bps u umax mk tk ≤ mk) × (select_exec_cost_bps u umax mk tk ≤ tk)
+select_optimal_when_passive_allowed u umax mk tk h = (grind h, grind h)
+
+-- Theorem 7: When urgency exceeds max_passive_urgency, selector forces taker (mode 1).
+pub urgent_forces_taker : (u umax mk tk : ℕ) → umax < u →
+  (choose_exec_mode u umax mk tk ≡ 1) × (select_exec_cost_bps u umax mk tk ≡ tk)
+urgent_forces_taker u umax mk tk h = (grind h, grind h)
+
+-- Theorem 8: Zero turnover incurs zero fee units.
+pub zero_turnover_zero_cost : (eq fr : ℕ) → trade_cost_units eq 0 fr ≡ 0
+zero_turnover_zero_cost eq fr = omega

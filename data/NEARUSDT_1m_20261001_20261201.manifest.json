@@ -1,0 +1,50 @@
+{
+  "symbol": "NEARUSDT",
+  "interval": "1m",
+  "start": "2026-10-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "NEARUSDT-1m-2026-10.zip",
+      "sha256": "afce6c321e0751d70a68435488f3d7cd82a4e0cb4723b570f3956f9bd96592f3",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1m-2026-11.zip",
+      "sha256": "e2462e22deea9386eb5590f01c76dc44a98b49daf599b167b6e0a2d2602a54c1",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "NEARUSDT-1m-2026-10.zip",
+      "sha256": "64f1c13f5b420ed237c587f9f85b0343de3ef7dd2867365b04498b9cf7255f75",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1m-2026-11.zip",
+      "sha256": "9cf349df4cd59f9c5e5fc5b0610a31466e14709d0ef7e0b8b6505725bb87395b",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "NEARUSDT-fundingRate-2026-10.zip",
+      "sha256": "7065ea5c6c359c961e39e7f3c45567e67a6338871a9ead6752a587b7a71e1762",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-11.zip",
+      "sha256": "11261cd988d940c37963a6569a7555abdd00785c4d95def18db9d0b734a6c511",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 87840,
+  "perp_matched_bars": 87840,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 183
+}

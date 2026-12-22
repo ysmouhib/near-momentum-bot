@@ -1,0 +1,9 @@
+{
+  "name": "near_rattle_specs",
+  "mounts": {
+    "std": "__ANTT_ROOT__/lib",
+    "native": "__ANTT_ROOT__/lib/native",
+    "solver": "__ANTT_ROOT__/lib/solver"
+  },
+  "native-extensions": ["nat"]
+}

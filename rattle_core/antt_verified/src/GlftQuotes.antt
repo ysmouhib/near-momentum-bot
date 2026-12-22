@@ -1,0 +1,102 @@
+-- Guéant-Lehalle-Fernandez-Tapia (GLFT, 2013) Optimal L2 Quoting & Skew.
+-- Fixed-point micro-tick quote engine with VPIN adverse-selection widening
+-- and hard inventory caps.
+-- Inventory uses offset encoding centered at INV_ZERO = 10000:
+--   inv_offset > 10000 => net long inventory
+--   inv_offset = 10000 => flat inventory
+--   inv_offset < 10000 => net short inventory
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use cond
+from std.Path use ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE
+
+abbrev pub INV_ZERO : ℕ
+INV_ZERO = 10000
+
+-- Reservation price r(q) = mid - (q * gamma_ticks) / 10000
+abbrev pub glft_reservation_px : ℕ → ℕ → ℕ → ℕ
+glft_reservation_px mid_px inv_offset gamma_ticks =
+  cond (leb INV_ZERO inv_offset)
+    (mid_px - ((inv_offset - INV_ZERO) * gamma_ticks) / BPS_SCALE)
+    (mid_px + ((INV_ZERO - inv_offset) * gamma_ticks) / BPS_SCALE)
+
+-- Optimal half-spread in ticks: base liquidity + vol risk + VPIN toxicity widening.
+abbrev pub glft_half_spread_ticks : ℕ → ℕ → ℕ → ℕ → ℕ
+glft_half_spread_ticks base_half_ticks vol_ticks vpin_bps vpin_coeff_ticks =
+  base_half_ticks + vol_ticks + (vpin_bps * vpin_coeff_ticks) / BPS_SCALE
+
+abbrev pub glft_bid_px : ℕ → ℕ → ℕ
+glft_bid_px res_px half_spread = res_px - half_spread
+
+abbrev pub glft_ask_px : ℕ → ℕ → ℕ
+glft_ask_px res_px half_spread = res_px + half_spread
+
+-- Hard inventory cap quoting: zero bid lots at/above max_inv; zero ask lots at/below min_inv.
+abbrev pub glft_bid_lots : ℕ → ℕ → ℕ → ℕ
+glft_bid_lots base_lots inv_offset max_inv_offset =
+  cond (leb max_inv_offset inv_offset) 0 base_lots
+
+abbrev pub glft_ask_lots : ℕ → ℕ → ℕ → ℕ
+glft_ask_lots base_lots inv_offset min_inv_offset =
+  cond (leb inv_offset min_inv_offset) 0 base_lots
+
+-- ============================================================================
+-- Machine-Checked GLFT Microstructure Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Non-Crossed Book Guarantee (bid_px < ask_px strictly).
+-- Whenever base half-spread >= 1 tick and half_spread <= res_px, quotes NEVER cross.
+pub glft_quotes_never_cross : (res_px bh vol vpin vc : ℕ) →
+  0 < bh →
+  glft_half_spread_ticks bh vol vpin vc ≤ res_px →
+  glft_bid_px res_px (glft_half_spread_ticks bh vol vpin vc) <
+    glft_ask_px res_px (glft_half_spread_ticks bh vol vpin vc)
+glft_quotes_never_cross res_px bh vol vpin vc hbh hle = omega (hbh, hle)
+
+-- Theorem 2: Higher VPIN Toxicity Monotonically Widens Quoted Half-Spread.
+pub glft_vpin_widens_half_spread : (bh vol v1 v2 vc : ℕ) →
+  v1 ≤ v2 →
+  glft_half_spread_ticks bh vol v1 vc ≤ glft_half_spread_ticks bh vol v2 vc
+glft_vpin_widens_half_spread bh vol v1 v2 vc hv =
+  let hmul : (v1 * vc) / BPS_SCALE ≤ (v2 * vc) / BPS_SCALE = grind hv in
+  omega hmul
+
+-- Theorem 3: Higher Volatility Monotonically Widens Quoted Half-Spread.
+pub glft_vol_widens_half_spread : (bh vol1 vol2 vpin vc : ℕ) →
+  vol1 ≤ vol2 →
+  glft_half_spread_ticks bh vol1 vpin vc ≤ glft_half_spread_ticks bh vol2 vpin vc
+glft_vol_widens_half_spread bh vol1 vol2 vpin vc h = omega h
+
+-- Theorem 4: Long Inventory Monotonicity of Reservation Price.
+-- Holding MORE long inventory (INV_ZERO <= inv1 <= inv2) monotonically lowers
+-- reservation price to attract sellers/shed long inventory.
+pub glft_reservation_monotone_long_inv : (mid inv1 inv2 g : ℕ) →
+  INV_ZERO ≤ inv1 → inv1 ≤ inv2 →
+  glft_reservation_px mid inv2 g ≤ glft_reservation_px mid inv1 g
+glft_reservation_monotone_long_inv mid inv1 inv2 g h0 h12 =
+  let hs : ((inv1 - INV_ZERO) * g) / BPS_SCALE ≤ ((inv2 - INV_ZERO) * g) / BPS_SCALE =
+    grind (h0, h12) in
+  grind (h0, h12, hs)
+
+-- Theorem 5: Short Inventory Monotonicity of Reservation Price.
+-- Being LESS short (inv1 <= inv2 <= INV_ZERO) monotonically lowers reservation price.
+pub glft_reservation_monotone_short_inv : (mid inv1 inv2 g : ℕ) →
+  inv1 ≤ inv2 → inv2 ≤ INV_ZERO →
+  glft_reservation_px mid inv2 g ≤ glft_reservation_px mid inv1 g
+glft_reservation_monotone_short_inv mid inv1 inv2 g h12 h0 =
+  let hs : ((INV_ZERO - inv2) * g) / BPS_SCALE ≤ ((INV_ZERO - inv1) * g) / BPS_SCALE =
+    grind (h12, h0) in
+  grind (h12, h0, hs)
+
+-- Theorem 6: Hard Long Inventory Cap Blocks Further Bids.
+pub glft_max_inventory_zeros_bid : (lots inv max_inv : ℕ) →
+  max_inv ≤ inv → glft_bid_lots lots inv max_inv ≡ 0
+glft_max_inventory_zeros_bid lots inv max_inv h = grind h
+
+-- Theorem 7: Hard Short Inventory Cap Blocks Further Asks.
+pub glft_min_inventory_zeros_ask : (lots inv min_inv : ℕ) →
+  inv ≤ min_inv → glft_ask_lots lots inv min_inv ≡ 0
+glft_min_inventory_zeros_ask lots inv min_inv h = grind h

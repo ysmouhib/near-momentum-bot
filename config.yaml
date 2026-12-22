@@ -1,79 +1,84 @@
-# Strategy configuration. Secrets (API keys) are NOT stored here -- they are
-# read from the BINANCE_API_KEY / BINANCE_API_SECRET environment variables.
-# Everything below is safe to commit and is what makes a run reproducible.
+# near-rattle-quant v2 configuration (Market-Neutral OU Basis + GLFT + Rattle/AnTT Lab)
+# Secrets NEVER live here — use environment variables BINANCE_API_KEY / BINANCE_API_SECRET.
 
 symbol: NEARUSDT
-base_interval: 1m        # klines are fetched as 1m…
-aggregate_minutes: 60    # …and aggregated to the trading timeframe (see docs/STRATEGY.md §2)
-paper_trading: true      # true = Binance testnet; false = real funds
-testnet_url: https://testnet.binance.vision
+context_symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+interval: 1h
+bar_minutes: 60
+paper_trading: true
+mode: delta_neutral_ou_glft   # delta_neutral_ou_glft | basis_carry | spot_long_flat
+
+basis_arb:
+  ou_window_bars: 168          # Causal 7-day rolling AR(1)/OU estimation window (1h bars)
+  funding_ema_events: 9        # Causal EWMA over last 9 discrete 8h funding settlements (3 days)
+  max_horizon_hours: 48.0      # Cap expected basis mean-reversion horizon
+  entry_z: 0.65                # z * sigma_OU entry hurdle above dual-leg round-trip friction
+  hysteresis_bps: 22           # Full Leung-Li hysteresis band: hold until expected carry drops near 0-4 bps
+  safety_margin_bps: 4         # Extra friction safety cushion proved in BasisOu.antt
+  min_funding_bps: 0.0         # Require non-negative causal 8h funding rate (bps) to admit new entry
+  hostile_funding_bps: -1.0    # Sustained negative funding threshold triggering clean unwind
+  per_asset_cap_bps: 4500      # 45% single-asset cap in 4-asset cross-sectional portfolio
+  total_gross_cap_bps: 9000    # 90% gross hedged pair cap (leaves 10% liquid reserve)
+  trade_rate_bps: 10000        # Clean single-step entry/exit (OU hysteresis itself prevents chattering)
+  band_bps: 0                  # Allow full unwind to exact 0 bps on exit trigger
+  max_passive_urgency_bps: 6500
+  perp_collateral_share: 0.50  # 50/50 Spot / Perp collateral split (<= 1x perp leverage, +90% spike immune!)
+  mmr_bps: 500                 # Conservative 5% maintenance margin assumption
+  max_spike_mult_bps: 18000    # Emergency deleverage guard at +80% intrabar spike
+
+glft:
+  gamma_risk: 0.15             # GLFT inventory risk aversion
+  base_half_spread_bps: 2      # Minimum liquidity half-spread (bps)
+  vpin_spread_coeff_bps: 12    # Adverse-selection quote widening coefficient
+  queue_buffer_bps: 1.0        # Conservative trade-through buffer required for passive fill
+  spot_maker_fee_bps: 2        # Spot VIP0/BNB maker fee (bps)
+  spot_taker_fee_bps: 10       # Spot VIP0 taker fee (bps)
+  perp_maker_fee_bps: 2        # USD-M Perpetual maker fee (bps)
+  perp_taker_fee_bps: 5        # USD-M Perpetual taker fee (bps)
+  miss_penalty_bps: 2          # Passive re-quote miss penalty (bps)
+
+fees:
+  maker_fee_bps: 2
+  taker_fee_bps: 10
+  min_half_spread_bps: 2
+  impact_eta_bps: 45
+  adverse_sel_coeff_bps: 8
+  miss_penalty_bps: 3
+  account_notional_usd: 25000.0
+  include_funding_carry: true
+
+overlay:
+  enabled: false
+  daily_loss_halt_bps: 200
+  hwm_half_on_bps: 500
+  hwm_half_clear_bps: 300
+  hwm_full_stop_bps: 1000
+  cooldown_trades_after_arm: 3
+  transition_mult_bps: 5000
+  tier_mult_bps: 5000
+  min_mult_bps: 2500
+  per_trade_risk_bps: 60
+  max_exposure_bps: 4500
+  hard_max_weight_bps: 10000
+  state_path: state/overlay_state.json
+  journal_path: state/journal.csv
+
+validation:
+  n_groups: 6
+  k_test_groups: 2
+  purge_bars: 72
+  embargo_bars: 48
+  bootstrap_n: 2000
+  bootstrap_block: 168
+  bootstrap_seed: 7
+  v2_prior_trials: 219
 
 data:
-  symbols: [NEARUSDT, ETHUSDT, SOLUSDT, BTCUSDT, BCHUSDT, DOGEUSDT, ADAUSDT, LINKUSDT]   # download + validation universe
-  start: "2023-01-01"    # fixed window, inclusive
-  end: ""                # exclusive; empty = latest complete UTC day
-  dir: data
-
-strategy:
-  # Momentum (vol-normalised time-series momentum, in bars)
-  mom_fast: 36           # 36h ≈ 1.5 days
-  mom_slow: 120          # 120h ≈ 5 days
-  vol_window: 48         # realised-vol estimation window
-  # Breakout (Donchian position in [-1, 1])
-  bo_window: 48
-  # Order flow (smoothed taker-imbalance z-score)
-  ofi_window: 24
-  # Blend weights
-  w_mom: 0.50
-  w_bo: 0.30
-  w_ofi: 0.20
-  # Regime gates
-  er_window: 48          # Kaufman efficiency-ratio window
-  er_min: 0.20           # below this the market is chop: no trades
-  trend_window: 200      # long SMA filter: only long above it
-  # Hysteresis (the cost-aware no-trade band)
-  theta_in: 0.25
-  theta_out: 0.0
-  # Exits
-  atr_period: 14
-  trail_atr: 3.0         # chandelier stop: peak close - 3*ATR
-  max_hold_bars: 168     # time stop (168h = 1 week)
-  # Volatility-targeted sizing
-  target_vol: 0.40       # annualised vol budget
-  min_weight: 0.05       # skip entries sizing below this
-
-risk:
-  max_notional_frac: 0.95  # live: never deploy more than this of free USDT
-  cooldown_bars: 0
-
-# Risk overlay (docs/DESIGN.md §4): human permission switch + kill-switch
-# ladder. These are a-priori risk policy, never optimised.
-overlay:
-  enabled: true              # paper/live force on; backtest/walkforward need --overlay
-  per_trade_risk_frac: 0.006   # R per trade (0.6% of equity), keep in [0.005, 0.0075]
-  max_exposure_frac: 0.40      # quarter-Kelly cap on invested notional
-  hard_max_weight: 1.00        # structural: spot, no leverage
-  daily_loss_halt_frac: -0.02  # vs UTC day-start equity -> no new entries today
-  hwm_half_size_frac: -0.05    # drawdown from equity HWM -> half size
-  hwm_half_clear_frac: -0.03   # ...cleared when drawdown recovers above this
-  hwm_full_stop_frac: -0.10    # flatten everything, require human re-arm
-  transition_size_mult: 0.5    # half size for the first trades after each arm
-  cooldown_trades_after_arm: 3
-  min_multiplier: 0.25
-  journal_path: state/journal.csv
-  state_path: state/overlay_state.json
-
-# Validation battery (docs/DESIGN.md §7)
-validation:
-  train_days: 90
-  test_days: 30
-  top_k: 3
-  bootstrap_reps: 10000
-  bootstrap_block_bars: 168    # ~1 week of 60m bars
-  journal_horizon_days: 5
-  synthetic_accuracies: [0.5, 0.6, 0.7, 0.8]
-  synthetic_schedules: 200
-
-costs:
-  taker_fee: 0.001       # 0.10% Binance spot taker (set 0.00075 if paying in BNB)
-  slippage: 0.0002       # 0.02% assumed per side on market orders
+  data_dir: data
+  reports_dir: reports
+  sqlite_path: data/live_telemetry.sqlite
+  default_start: "2025-06-01"
+  default_end: "2026-12-01"

@@ -1,0 +1,94 @@
+-- Garleanu-Pedersen (2013) dynamic aim-portfolio update with cost-adaptive
+-- no-trade band and exact exchange LOT_SIZE floor rounding.
+-- Fixed-point scale: 100% = 10000 bps.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use cond
+from std.Path use ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE, min_n
+
+-- Symmetric turnover |w_old - w_new| on native ℕ (saturating subtraction).
+abbrev pub turnover_bps : ℕ → ℕ → ℕ
+turnover_bps w_old w_new = (w_old - w_new) + (w_new - w_old)
+
+-- Garleanu-Pedersen partial-rebalance step with no-trade band [aim - band, aim + band].
+-- Clamps inputs to [0, max_w] and trade_rate to [0, 10000].
+abbrev pub gp_next_weight_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+gp_next_weight_bps w_cur w_aim band rate_bps max_w =
+  let cur = min_n w_cur max_w in
+  let aim = min_n w_aim max_w in
+  let rate = min_n rate_bps BPS_SCALE in
+  cond (leb cur aim)
+    (cond (leb (aim - cur) band)
+      cur
+      (cur + (((aim - band) - cur) * rate) / BPS_SCALE))
+    (cond (leb (cur - aim) band)
+      cur
+      (cur - ((cur - (aim + band)) * rate) / BPS_SCALE))
+
+-- Exact exchange LOT_SIZE floor rounding: floor(qty / step) * step.
+abbrev pub round_qty_floor : ℕ → ℕ → ℕ
+round_qty_floor qty step = (qty / step) * step
+
+-- Helper lemma: floor(d * r / 10000) <= d whenever r <= 10000.
+pub mul_div_le_self : (d r : ℕ) → r ≤ BPS_SCALE → (d * r) / BPS_SCALE ≤ d
+mul_div_le_self d r hr = grind hr
+
+-- ============================================================================
+-- Machine-Checked Execution Invariants (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Spot No-Leverage Hard Bound.
+-- Output weight NEVER exceeds max_w regardless of aim, band, or trade rate.
+pub gp_next_bounded : (w_cur w_aim band rate max_w : ℕ) →
+  gp_next_weight_bps w_cur w_aim band rate max_w ≤ max_w
+gp_next_bounded w_cur w_aim band rate max_w =
+  let cur = min_n w_cur max_w in
+  let aim = min_n w_aim max_w in
+  let r = min_n rate BPS_SCALE in
+  let h1 = mul_div_le_self ((aim - band) - cur) r (grind) in
+  let h2 = mul_div_le_self (cur - (aim + band)) r (grind) in
+  grind (h1, h2)
+
+-- Theorem 2: Zero-Churn Inside No-Trade Band.
+-- When |w_cur - w_aim| <= band and both are within [0, max_w], position is unchanged.
+pub gp_zero_churn_in_band : (w_cur w_aim band rate max_w : ℕ) →
+  w_cur ≤ max_w → w_aim ≤ max_w → turnover_bps w_cur w_aim ≤ band →
+  gp_next_weight_bps w_cur w_aim band rate max_w ≡ w_cur
+gp_zero_churn_in_band w_cur w_aim band rate max_w hc ha hb = grind (hc, ha, hb)
+
+-- Theorem 3: Zero Turnover Inside No-Trade Band (zero fee leakage).
+pub gp_zero_turnover_in_band : (w_cur w_aim band rate max_w : ℕ) →
+  w_cur ≤ max_w → w_aim ≤ max_w → turnover_bps w_cur w_aim ≤ band →
+  turnover_bps w_cur (gp_next_weight_bps w_cur w_aim band rate max_w) ≡ 0
+gp_zero_turnover_in_band w_cur w_aim band rate max_w hc ha hb = grind (hc, ha, hb)
+
+-- Theorem 4: Monotone Upward Convergence Without Overshooting Aim.
+pub gp_monotone_up_no_overshoot : (w_cur w_aim band rate max_w : ℕ) →
+  w_cur ≤ max_w → w_aim ≤ max_w → w_cur + band < w_aim →
+  (w_cur ≤ gp_next_weight_bps w_cur w_aim band rate max_w) ×
+  (gp_next_weight_bps w_cur w_aim band rate max_w ≤ w_aim)
+gp_monotone_up_no_overshoot w_cur w_aim band rate max_w hc ha hlt =
+  let r = min_n rate BPS_SCALE in
+  let h1 = mul_div_le_self ((w_aim - band) - w_cur) r (grind) in
+  (grind (hc, ha, hlt, h1), grind (hc, ha, hlt, h1))
+
+-- Theorem 5: Monotone Downward De-Risking Without Undershooting Aim.
+pub gp_monotone_down_no_undershoot : (w_cur w_aim band rate max_w : ℕ) →
+  w_cur ≤ max_w → w_aim ≤ max_w → w_aim + band < w_cur →
+  (w_aim ≤ gp_next_weight_bps w_cur w_aim band rate max_w) ×
+  (gp_next_weight_bps w_cur w_aim band rate max_w ≤ w_cur)
+gp_monotone_down_no_undershoot w_cur w_aim band rate max_w hc ha hlt =
+  let r = min_n rate BPS_SCALE in
+  let h2 = mul_div_le_self (w_cur - (w_aim + band)) r (grind) in
+  (grind (hc, ha, hlt, h2), grind (hc, ha, hlt, h2))
+
+-- Theorem 6: Exchange LOT_SIZE Floor Rounding Conservation.
+-- Result is an exact multiple of step, never exceeds qty (no overdraft), and
+-- leaves strictly less than one step of dust.
+pub round_qty_floor_spec : (qty step : ℕ) → 0 < step →
+  (round_qty_floor qty step % step ≡ 0) ×
+  (round_qty_floor qty step ≤ qty) ×
+  (qty < round_qty_floor qty step + step)
+round_qty_floor_spec qty step hs = (grind hs, grind hs, grind hs)

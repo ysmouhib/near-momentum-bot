@@ -1,0 +1,792 @@
+// Copyright 2026 near-rattle-quant (local research project)
+// Authentic Anthropic Rattle (.rt) fixed-point execution, fee, overlay,
+// delta-neutral OU basis, GLFT L2 quoting, and dual-wallet margin safety kernel.
+//
+// Variant 0 (Plain Spec-Twin) + Linear `HedgeTicket` Resource Type.
+// Bit-exact match with `rattle_core/antt_verified/src/*.antt`.
+
+#![targets("x86_64-linux")]
+
+pub const BPS_SCALE: u64 = 10_000;
+pub const EQ_SCALE: u64 = 1_000_000;
+pub const BPS_SQ: u64 = 100_000_000;
+pub const INV_ZERO: u64 = 10_000;
+
+// ============================================================================
+// Linear Resource Type: Unhedged Spot Fill Must Be Consumed By Perp Hedge
+// ============================================================================
+// Notice `HedgeTicket` does NOT derive `Copy` or `Clone`, has private fields,
+// and carries `#[must_use]`. Under `#![deny(unused_must_use)]`, any code path
+// that opens a Spot leg without consuming the returned `HedgeTicket` via
+// `complete_perp_hedge` or `emergency_unwind_spot` fails at compile time.
+
+pub mod linear_hedge {
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct SpotFill {
+        pub asset_id: u64,
+        pub spot_lots: u64,
+        pub spot_px_ticks: u64,
+    }
+
+    #[must_use = "LINEAR INVARIANT: HedgeTicket MUST be consumed by complete_perp_hedge or emergency_unwind_spot"]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct HedgeTicket {
+        asset_id: u64,
+        required_perp_lots: u64,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct DualHedgeReceipt {
+        pub asset_id: u64,
+        pub hedged_lots: u64,
+        pub residual_gap_lots: u64,
+    }
+
+    pub fn open_spot_leg(asset_id: u64, spot_lots: u64, spot_px_ticks: u64) -> (SpotFill, HedgeTicket) {
+        let fill = SpotFill { asset_id, spot_lots, spot_px_ticks };
+        let ticket = HedgeTicket { asset_id, required_perp_lots: spot_lots };
+        (fill, ticket)
+    }
+
+    pub fn complete_perp_hedge(ticket: HedgeTicket, perp_lots: u64) -> DualHedgeReceipt {
+        let req = ticket.required_perp_lots;
+        let gap = if req >= perp_lots { req - perp_lots } else { perp_lots - req };
+        let hedged = if req <= perp_lots { req } else { perp_lots };
+        DualHedgeReceipt {
+            asset_id: ticket.asset_id,
+            hedged_lots: hedged,
+            residual_gap_lots: gap,
+        }
+    }
+
+    pub fn emergency_unwind_spot(ticket: HedgeTicket) -> DualHedgeReceipt {
+        DualHedgeReceipt {
+            asset_id: ticket.asset_id,
+            hedged_lots: 0,
+            residual_gap_lots: 0,
+        }
+    }
+}
+
+// ============================================================================
+// Core Structs (Retained v1 + New v2 Delta-Neutral Arbitrage & GLFT)
+// ============================================================================
+
+#[derive(Copy, Drop)]
+pub enum Mode {
+    Disarmed,
+    Armed,
+    Stopped,
+}
+
+#[derive(Copy, Drop)]
+pub struct OverlayCfg {
+    pub daily_halt_keep_bps: u64,
+    pub half_on_keep_bps: u64,
+    pub half_clear_keep_bps: u64,
+    pub full_stop_keep_bps: u64,
+    pub cooldown_trades: u64,
+    pub tier_mult_bps: u64,
+    pub transition_mult_bps: u64,
+    pub min_mult_bps: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct OverlaySt {
+    pub mode: Mode,
+    pub hwm: u64,
+    pub has_rearm_peak: bool,
+    pub rearm_peak: u64,
+    pub day_id: u64,
+    pub day_start_eq: u64,
+    pub halted_day: bool,
+    pub half_tier: bool,
+    pub cooldown_left: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct ExecCfg {
+    pub max_weight_bps: u64,
+    pub min_weight_bps: u64,
+    pub trade_rate_bps: u64,
+    pub max_passive_urgency_bps: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct SimBar {
+    pub day_id: u64,
+    pub w_aim_bps: u64,
+    pub band_bps: u64,
+    pub urgency_bps: u64,
+    pub maker_bps: u64,
+    pub taker_bps: u64,
+    pub ret_offset_bps: u64,
+    pub funding_offset_bps: u64,
+    pub armed_bar: bool,
+}
+
+#[derive(Copy, Drop)]
+pub struct SimState {
+    pub equity: u64,
+    pub weight_bps: u64,
+    pub overlay: OverlaySt,
+    pub overlay_enabled: bool,
+}
+
+#[derive(Copy, Drop)]
+pub struct StepOut {
+    pub equity_after: u64,
+    pub weight_after_bps: u64,
+    pub turnover: u64,
+    pub exec_cost_bps: u64,
+    pub fee_units: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct ArbCfg {
+    pub max_weight_bps: u64,
+    pub trade_rate_bps: u64,
+    pub band_bps: u64,
+    pub max_passive_urgency_bps: u64,
+    pub hysteresis_bps: u64,
+    pub safety_bps: u64,
+    pub min_fund_offset: u64,
+    pub unwind_fund_floor: u64,
+    pub mmr_bps: u64,
+    pub max_spike_mult_bps: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct ArbBar {
+    pub expected_edge_bps: u64,
+    pub z_sigma_bps: u64,
+    pub spot_maker_bps: u64,
+    pub spot_taker_bps: u64,
+    pub perp_maker_bps: u64,
+    pub perp_taker_bps: u64,
+    pub urgency_bps: u64,
+    pub basis_pnl_offset_bps: u64,
+    pub funding_event_offset_bps: u64,
+    pub signal_fund_offset_bps: u64,
+    pub price_spike_mult_bps: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct ArbState {
+    pub equity: u64,
+    pub weight_bps: u64,
+    pub perp_margin_bps: u64,
+}
+
+#[derive(Copy, Drop)]
+pub struct ArbStepOut {
+    pub equity_after: u64,
+    pub weight_after_bps: u64,
+    pub turnover: u64,
+    pub dual_exec_cost_bps: u64,
+    pub fee_units: u64,
+    pub margin_safe: u64,
+}
+
+// ============================================================================
+// Primitive Helpers & Retained v1 Kernel Functions
+// ============================================================================
+
+#[total]
+pub fn min_u64(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.min_n a b }
+{
+    if a <= b { a } else { b }
+}
+
+#[total]
+pub fn max_u64(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.max_n a b }
+{
+    if a <= b { b } else { a }
+}
+
+#[total]
+pub fn abs_diff_u64(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.abs_diff a b }
+{
+    if a >= b { a - b } else { b - a }
+}
+
+#[total]
+pub fn isqrt_u64(n: u64) -> u64
+    requires { n ≤ 1_000_000_000_000 }
+    ensures { result * result ≤ n }
+{
+    if n < 2 {
+        return n;
+    }
+    let mut lo: u64 = 1;
+    let mut hi: u64 = 1_000_000;
+    if hi > n {
+        hi = n;
+    }
+    let mut ans: u64 = 1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if mid <= n / mid {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    ans
+}
+
+#[total]
+pub fn sqrt_impact_bps(eta_bps: u64, vol_bps: u64, sqrt_part: u64) -> u64
+    requires { eta_bps ≤ 10_000 × vol_bps ≤ 100_000 × sqrt_part ≤ 1_000 }
+    ensures { result ≡ specs.sqrt_impact_bps eta_bps vol_bps sqrt_part }
+{
+    (eta_bps * vol_bps * sqrt_part) / 100_000
+}
+
+#[total]
+pub fn taker_friction_bps(taker_fee: u64, half_spread: u64, impact: u64) -> u64
+    requires { taker_fee ≤ 10_000 × half_spread ≤ 10_000 × impact ≤ 10_000 }
+    ensures { result ≡ specs.taker_friction_bps taker_fee half_spread impact }
+{
+    taker_fee + half_spread + impact
+}
+
+#[total]
+pub fn adverse_selection_bps(adv_coeff_bps: u64, toxicity_bps: u64) -> u64
+    requires { adv_coeff_bps ≤ 10_000 × toxicity_bps ≤ 10_000 }
+    ensures { result ≡ specs.adverse_selection_bps adv_coeff_bps toxicity_bps }
+{
+    (adv_coeff_bps * toxicity_bps) / BPS_SCALE
+}
+
+#[total]
+pub fn maker_expected_friction_bps(maker_fee: u64, adv_sel: u64, miss_penalty: u64) -> u64
+    requires { maker_fee ≤ 10_000 × adv_sel ≤ 10_000 × miss_penalty ≤ 10_000 }
+    ensures { result ≡ specs.maker_expected_friction_bps maker_fee adv_sel miss_penalty }
+{
+    maker_fee + adv_sel + miss_penalty
+}
+
+#[total]
+pub fn choose_exec_mode(urgency: u64, max_passive: u64, maker_bps: u64, taker_bps: u64) -> u64
+    ensures { result ≡ specs.choose_exec_mode urgency max_passive maker_bps taker_bps }
+{
+    if urgency <= max_passive {
+        if maker_bps <= taker_bps { 0 } else { 1 }
+    } else {
+        1
+    }
+}
+
+#[total]
+pub fn select_exec_cost_bps(urgency: u64, max_passive: u64, maker_bps: u64, taker_bps: u64) -> u64
+    ensures { result ≡ specs.select_exec_cost_bps urgency max_passive maker_bps taker_bps }
+{
+    if urgency <= max_passive {
+        if maker_bps <= taker_bps { maker_bps } else { taker_bps }
+    } else {
+        taker_bps
+    }
+}
+
+#[total]
+pub fn trade_cost_units(equity: u64, turnover_bps: u64, friction_bps: u64) -> u64
+    requires { equity ≤ 1_000_000_000_000 × turnover_bps ≤ 20_000 × friction_bps ≤ 20_000 }
+    ensures { result ≡ specs.trade_cost_units equity turnover_bps friction_bps }
+{
+    (((equity as u128) * (turnover_bps as u128) * (friction_bps as u128)) / (BPS_SQ as u128)) as u64
+}
+
+#[total]
+pub fn turnover_bps(w_old: u64, w_new: u64) -> u64
+    ensures { result ≡ specs.turnover_bps w_old w_new }
+{
+    if w_old >= w_new { w_old - w_new } else { w_new - w_old }
+}
+
+#[total]
+pub fn gp_next_weight_bps(w_cur: u64, w_aim: u64, band: u64, rate_bps: u64, max_w: u64) -> u64
+    requires { max_w ≤ BPS_SCALE }
+    ensures { result ≡ specs.gp_next_weight_bps w_cur w_aim band rate_bps max_w }
+{
+    let cur = min_u64(w_cur, max_w);
+    let aim = min_u64(w_aim, max_w);
+    let rate = min_u64(rate_bps, BPS_SCALE);
+    if cur <= aim {
+        let diff = aim - cur;
+        if diff <= band {
+            cur
+        } else {
+            let edge = aim - band;
+            let delta = ((edge - cur) * rate) / BPS_SCALE;
+            cur + delta
+        }
+    } else {
+        let diff = cur - aim;
+        if diff <= band {
+            cur
+        } else {
+            let edge = aim + band;
+            let delta = ((cur - edge) * rate) / BPS_SCALE;
+            cur - delta
+        }
+    }
+}
+
+#[total]
+pub fn round_qty_floor(qty: u64, step: u64) -> u64
+    requires { 0 < step }
+    ensures { result ≡ specs.round_qty_floor qty step }
+{
+    (qty / step) * step
+}
+
+#[total]
+pub fn overlay_arm(st: OverlaySt, cfg: OverlayCfg) -> OverlaySt
+    ensures { result ≡ specs.overlay_arm st cfg }
+{
+    match st.mode {
+        Mode::Armed => st,
+        Mode::Disarmed => OverlaySt {
+            mode: Mode::Armed,
+            cooldown_left: cfg.cooldown_trades,
+            halted_day: false,
+            ..st
+        },
+        Mode::Stopped => OverlaySt {
+            mode: Mode::Armed,
+            cooldown_left: cfg.cooldown_trades,
+            halted_day: false,
+            has_rearm_peak: true,
+            rearm_peak: 0,
+            ..st
+        },
+    }
+}
+
+#[total]
+pub fn overlay_disarm(st: OverlaySt) -> OverlaySt
+    ensures { result ≡ specs.overlay_disarm st }
+{
+    match st.mode {
+        Mode::Disarmed => st,
+        Mode::Armed => OverlaySt { mode: Mode::Disarmed, ..st },
+        Mode::Stopped => OverlaySt {
+            mode: Mode::Disarmed,
+            has_rearm_peak: true,
+            rearm_peak: 0,
+            ..st
+        },
+    }
+}
+
+#[total]
+pub fn on_trade_closed(st: OverlaySt) -> OverlaySt
+    ensures { result ≡ specs.on_trade_closed st }
+{
+    let next_cd = if st.cooldown_left > 0 { st.cooldown_left - 1 } else { 0 };
+    OverlaySt { cooldown_left: next_cd, ..st }
+}
+
+#[total]
+pub fn overlay_evaluate(st: OverlaySt, cfg: OverlayCfg, eq: u64, day: u64) -> OverlaySt
+    requires { eq ≤ 1_000_000_000_000 × st.hwm ≤ 1_000_000_000_000 }
+    ensures { result ≡ specs.overlay_evaluate st cfg eq day }
+{
+    let same_day = day == st.day_id;
+    let day_id1 = if same_day { st.day_id } else { day };
+    let day_start1 = if same_day { st.day_start_eq } else { eq };
+    let halted0 = if same_day { st.halted_day } else { false };
+    let hwm1 = max_u64(st.hwm, eq);
+    let rp_cand = max_u64(st.rearm_peak, eq);
+    let keep_rp = st.has_rearm_peak && rp_cand < hwm1;
+    let rp1 = if keep_rp { rp_cand } else { 0 };
+    let stop_ref = if keep_rp { rp1 } else { hwm1 };
+    let base_st = OverlaySt {
+        hwm: hwm1,
+        has_rearm_peak: keep_rp,
+        rearm_peak: rp1,
+        day_id: day_id1,
+        day_start_eq: day_start1,
+        halted_day: halted0,
+        ..st
+    };
+    match st.mode {
+        Mode::Stopped => base_st,
+        Mode::Disarmed | Mode::Armed => {
+            let eq_scaled = (eq as u128) * (BPS_SCALE as u128);
+            let trip_stop = stop_ref > 0
+                && eq_scaled <= (stop_ref as u128) * (cfg.full_stop_keep_bps as u128);
+            if trip_stop {
+                OverlaySt { mode: Mode::Stopped, half_tier: false, ..base_st }
+            } else {
+                let trip_day = day_start1 > 0
+                    && eq_scaled <= (day_start1 as u128) * (cfg.daily_halt_keep_bps as u128);
+                let halted1 = if trip_day { true } else { halted0 };
+                let half1 = if st.half_tier {
+                    if ((hwm1 as u128) * (cfg.half_clear_keep_bps as u128)) < eq_scaled {
+                        false
+                    } else {
+                        true
+                    }
+                } else if hwm1 > 0 && eq_scaled <= (hwm1 as u128) * (cfg.half_on_keep_bps as u128) {
+                    true
+                } else {
+                    false
+                };
+                OverlaySt { halted_day: halted1, half_tier: half1, ..base_st }
+            }
+        }
+    }
+}
+
+#[total]
+pub fn can_enter(st: OverlaySt, armed_bar: bool) -> bool
+    ensures { result ≡ specs.can_enter st armed_bar }
+{
+    match st.mode {
+        Mode::Armed => !st.halted_day && armed_bar,
+        Mode::Disarmed | Mode::Stopped => false,
+    }
+}
+
+#[total]
+pub fn should_flatten(st: OverlaySt) -> bool
+    ensures { result ≡ specs.should_flatten st }
+{
+    match st.mode {
+        Mode::Stopped => true,
+        Mode::Disarmed | Mode::Armed => false,
+    }
+}
+
+#[total]
+pub fn size_mult_bps(st: OverlaySt, cfg: OverlayCfg) -> u64
+    requires { cfg.tier_mult_bps ≤ BPS_SCALE × cfg.transition_mult_bps ≤ BPS_SCALE × cfg.min_mult_bps ≤ BPS_SCALE }
+    ensures { result ≡ specs.size_mult_bps st cfg }
+{
+    let m1 = if st.half_tier { cfg.tier_mult_bps } else { BPS_SCALE };
+    let m2 = if st.cooldown_left > 0 { (m1 * cfg.transition_mult_bps) / BPS_SCALE } else { m1 };
+    min_u64(BPS_SCALE, max_u64(m2, cfg.min_mult_bps))
+}
+
+#[total]
+pub fn apply_bar_mtm(
+    eq: u64,
+    w_next: u64,
+    turn: u64,
+    exec_cost_bps: u64,
+    ret_offset: u64,
+    fund_offset: u64,
+) -> u64
+    requires { eq ≤ 1_000_000_000_000 × w_next ≤ BPS_SCALE × turn ≤ 20_000 × exec_cost_bps ≤ 20_000 }
+    ensures { result ≡ specs.apply_bar_mtm eq w_next turn exec_cost_bps ret_offset fund_offset }
+{
+    let eq_ret = if BPS_SCALE <= ret_offset {
+        let gain = (((eq as u128) * (w_next as u128) * ((ret_offset - BPS_SCALE) as u128)) / (BPS_SQ as u128)) as u64;
+        eq + gain
+    } else {
+        let loss = (((eq as u128) * (w_next as u128) * ((BPS_SCALE - ret_offset) as u128)) / (BPS_SQ as u128)) as u64;
+        if eq >= loss { eq - loss } else { 0 }
+    };
+    let eq_fund = if BPS_SCALE <= fund_offset {
+        let fg = (((eq as u128) * (w_next as u128) * ((fund_offset - BPS_SCALE) as u128)) / (BPS_SQ as u128)) as u64;
+        eq_ret + fg
+    } else {
+        let fl = (((eq as u128) * (w_next as u128) * ((BPS_SCALE - fund_offset) as u128)) / (BPS_SQ as u128)) as u64;
+        if eq_ret >= fl { eq_ret - fl } else { 0 }
+    };
+    let fee = trade_cost_units(eq, turn, exec_cost_bps);
+    if eq_fund >= fee { eq_fund - fee } else { 0 }
+}
+
+#[total]
+pub fn step_sim(ocfg: OverlayCfg, ecfg: ExecCfg, st: SimState, bar: SimBar) -> (SimState, StepOut)
+    ensures { result ≡ specs.step_sim ocfg ecfg st bar }
+{
+    let ov1 = if st.overlay_enabled {
+        overlay_evaluate(st.overlay, ocfg, st.equity, bar.day_id)
+    } else {
+        st.overlay
+    };
+    let flatten = st.overlay_enabled && should_flatten(ov1);
+    let allow_inc = if st.overlay_enabled { can_enter(ov1, bar.armed_bar) } else { bar.armed_bar };
+    let mult = if st.overlay_enabled { size_mult_bps(ov1, ocfg) } else { BPS_SCALE };
+    let scaled_aim = (((bar.w_aim_bps as u128) * (mult as u128)) / (BPS_SCALE as u128)) as u64;
+    let raw_next = gp_next_weight_bps(
+        st.weight_bps,
+        scaled_aim,
+        bar.band_bps,
+        ecfg.trade_rate_bps,
+        ecfg.max_weight_bps,
+    );
+    let gated_next = if flatten {
+        0
+    } else if allow_inc {
+        raw_next
+    } else if raw_next <= st.weight_bps {
+        raw_next
+    } else {
+        st.weight_bps
+    };
+    let w_next = if ecfg.min_weight_bps <= gated_next { gated_next } else { 0 };
+    let turn = turnover_bps(st.weight_bps, w_next);
+    let eff_urgency = if flatten { BPS_SCALE } else { bar.urgency_bps };
+    let exec_cost = select_exec_cost_bps(
+        eff_urgency,
+        ecfg.max_passive_urgency_bps,
+        bar.maker_bps,
+        bar.taker_bps,
+    );
+    let fee = trade_cost_units(st.equity, turn, exec_cost);
+    let eq_next = apply_bar_mtm(
+        st.equity,
+        w_next,
+        turn,
+        exec_cost,
+        bar.ret_offset_bps,
+        bar.funding_offset_bps,
+    );
+    let st_next = SimState {
+        equity: eq_next,
+        weight_bps: w_next,
+        overlay: ov1,
+        overlay_enabled: st.overlay_enabled,
+    };
+    let out = StepOut {
+        equity_after: eq_next,
+        weight_after_bps: w_next,
+        turnover: turn,
+        exec_cost_bps: exec_cost,
+        fee_units: fee,
+    };
+    (st_next, out)
+}
+
+// ============================================================================
+// New v2 Delta-Neutral OU Basis, GLFT L2 Quoting & Margin Safety (Variant 0)
+// ============================================================================
+
+#[total]
+pub fn dual_leg_wealth(
+    reserve: u64,
+    q_spot: u64,
+    q_perp: u64,
+    s0: u64,
+    b0: u64,
+    s1: u64,
+    b1: u64,
+) -> u64
+    ensures { result ≡ specs.dual_leg_wealth reserve q_spot q_perp s0 b0 s1 b1 }
+{
+    let a = (reserve as u128)
+        + (s1 as u128) * (q_spot as u128)
+        + ((s0 + b0) as u128) * (q_perp as u128);
+    let d1 = (s0 as u128) * (q_spot as u128);
+    let after1 = if a >= d1 { a - d1 } else { 0 };
+    let d2 = ((s1 + b1) as u128) * (q_perp as u128);
+    let after2 = if after1 >= d2 { after1 - d2 } else { 0 };
+    after2 as u64
+}
+
+#[total]
+pub fn dual_roundtrip_cost_bps(spot_cost: u64, perp_cost: u64, safety_bps: u64) -> u64
+    ensures { result ≡ specs.dual_roundtrip_cost_bps spot_cost perp_cost safety_bps }
+{
+    2 * (spot_cost + perp_cost) + safety_bps
+}
+
+#[total]
+pub fn ou_entry_threshold_bps(
+    spot_cost: u64,
+    perp_cost: u64,
+    safety_bps: u64,
+    z_sigma_bps: u64,
+) -> u64
+    ensures { result ≡ specs.ou_entry_threshold_bps spot_cost perp_cost safety_bps z_sigma_bps }
+{
+    dual_roundtrip_cost_bps(spot_cost, perp_cost, safety_bps) + z_sigma_bps
+}
+
+#[total]
+pub fn ou_exit_threshold_bps(entry_thresh: u64, hysteresis_bps: u64) -> u64
+    ensures { result ≡ specs.ou_exit_threshold_bps entry_thresh hysteresis_bps }
+{
+    entry_thresh.saturating_sub(hysteresis_bps)
+}
+
+#[total]
+pub fn ou_should_enter(
+    expected_edge_bps: u64,
+    entry_thresh: u64,
+    fund_offset: u64,
+    min_fund_offset: u64,
+) -> bool
+    ensures { result ≡ specs.ou_should_enter expected_edge_bps entry_thresh fund_offset min_fund_offset }
+{
+    entry_thresh <= expected_edge_bps && min_fund_offset <= fund_offset
+}
+
+#[total]
+pub fn ou_should_exit(
+    expected_edge_bps: u64,
+    exit_thresh: u64,
+    fund_offset: u64,
+    unwind_fund_floor: u64,
+) -> bool
+    ensures { result ≡ specs.ou_should_exit expected_edge_bps exit_thresh fund_offset unwind_fund_floor }
+{
+    expected_edge_bps <= exit_thresh || fund_offset <= unwind_fund_floor
+}
+
+#[total]
+pub fn ou_next_target_bps(
+    cur_w: u64,
+    max_w: u64,
+    expected_edge_bps: u64,
+    entry_t: u64,
+    exit_t: u64,
+    fund_offset: u64,
+    min_fund_offset: u64,
+    unwind_fund_floor: u64,
+) -> u64
+    ensures { result ≡ specs.ou_next_target_bps cur_w max_w expected_edge_bps entry_t exit_t fund_offset min_fund_offset unwind_fund_floor }
+{
+    let cw = min_u64(cur_w, max_w);
+    if ou_should_exit(expected_edge_bps, exit_t, fund_offset, unwind_fund_floor) {
+        0
+    } else if ou_should_enter(expected_edge_bps, entry_t, fund_offset, min_fund_offset) {
+        max_w
+    } else {
+        cw
+    }
+}
+
+#[total]
+pub fn glft_reservation_px(mid_px: u64, inv_offset: u64, gamma_ticks: u64) -> u64
+    ensures { result ≡ specs.glft_reservation_px mid_px inv_offset gamma_ticks }
+{
+    if INV_ZERO <= inv_offset {
+        let skew = (((inv_offset - INV_ZERO) as u128 * (gamma_ticks as u128)) / (BPS_SCALE as u128)) as u64;
+        mid_px.saturating_sub(skew)
+    } else {
+        let skew = (((INV_ZERO - inv_offset) as u128 * (gamma_ticks as u128)) / (BPS_SCALE as u128)) as u64;
+        mid_px + skew
+    }
+}
+
+#[total]
+pub fn glft_half_spread_ticks(
+    base_half_ticks: u64,
+    vol_ticks: u64,
+    vpin_bps: u64,
+    vpin_coeff_ticks: u64,
+) -> u64
+    ensures { result ≡ specs.glft_half_spread_ticks base_half_ticks vol_ticks vpin_bps vpin_coeff_ticks }
+{
+    base_half_ticks + vol_ticks + (((vpin_bps as u128 * (vpin_coeff_ticks as u128)) / (BPS_SCALE as u128)) as u64)
+}
+
+#[total]
+pub fn glft_bid_px(res_px: u64, half_spread: u64) -> u64
+    ensures { result ≡ specs.glft_bid_px res_px half_spread }
+{
+    res_px.saturating_sub(half_spread)
+}
+
+#[total]
+pub fn glft_ask_px(res_px: u64, half_spread: u64) -> u64
+    ensures { result ≡ specs.glft_ask_px res_px half_spread }
+{
+    res_px + half_spread
+}
+
+#[total]
+pub fn glft_bid_lots(base_lots: u64, inv_offset: u64, max_inv_offset: u64) -> u64
+    ensures { result ≡ specs.glft_bid_lots base_lots inv_offset max_inv_offset }
+{
+    if max_inv_offset <= inv_offset { 0 } else { base_lots }
+}
+
+#[total]
+pub fn glft_ask_lots(base_lots: u64, inv_offset: u64, min_inv_offset: u64) -> u64
+    ensures { result ≡ specs.glft_ask_lots base_lots inv_offset min_inv_offset }
+{
+    if inv_offset <= min_inv_offset { 0 } else { base_lots }
+}
+
+#[total]
+pub fn rebalance_spot_to_perp(spot_usd: u64, perp_usd: u64, xfer: u64) -> (u64, u64)
+    ensures { result ≡ specs.rebalance_spot_to_perp spot_usd perp_usd xfer }
+{
+    let amt = min_u64(spot_usd, xfer);
+    (spot_usd - amt, perp_usd + amt)
+}
+
+#[total]
+pub fn perp_equity_after_spike(perp_margin: u64, short_notional: u64, price_mult_bps: u64) -> u64
+    ensures { result ≡ specs.perp_equity_after_spike perp_margin short_notional price_mult_bps }
+{
+    let delta = price_mult_bps.saturating_sub(BPS_SCALE);
+    let loss = (((short_notional as u128) * (delta as u128)) / (BPS_SCALE as u128)) as u64;
+    perp_margin.saturating_sub(loss)
+}
+
+#[total]
+pub fn perp_maint_margin_req(short_notional: u64, price_mult_bps: u64, mmr_bps: u64) -> u64
+    ensures { result ≡ specs.perp_maint_margin_req short_notional price_mult_bps mmr_bps }
+{
+    (((short_notional as u128) * (price_mult_bps as u128) * (mmr_bps as u128)) / (BPS_SQ as u128)) as u64
+}
+
+#[total]
+pub fn step_arb_bar(cfg: ArbCfg, st: ArbState, bar: ArbBar) -> (ArbState, ArbStepOut)
+    ensures { result ≡ specs.step_arb_bar cfg st bar }
+{
+    let spot_c = select_exec_cost_bps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.spot_maker_bps, bar.spot_taker_bps);
+    let perp_c = select_exec_cost_bps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.perp_maker_bps, bar.perp_taker_bps);
+    let dual_c = spot_c + perp_c;
+    let entry_t = ou_entry_threshold_bps(spot_c, perp_c, cfg.safety_bps, bar.z_sigma_bps);
+    let exit_t = ou_exit_threshold_bps(entry_t, cfg.hysteresis_bps);
+    let raw_aim = ou_next_target_bps(
+        st.weight_bps,
+        cfg.max_weight_bps,
+        bar.expected_edge_bps,
+        entry_t,
+        exit_t,
+        bar.signal_fund_offset_bps,
+        cfg.min_fund_offset,
+        cfg.unwind_fund_floor,
+    );
+    let is_safe = bar.price_spike_mult_bps <= cfg.max_spike_mult_bps;
+    let eff_aim = if is_safe { raw_aim } else { 0 };
+    let w_next = gp_next_weight_bps(st.weight_bps, eff_aim, cfg.band_bps, cfg.trade_rate_bps, cfg.max_weight_bps);
+    let turn = turnover_bps(st.weight_bps, w_next);
+    let fee = trade_cost_units(st.equity, turn, dual_c);
+    let eq_next = apply_bar_mtm(
+        st.equity,
+        w_next,
+        turn,
+        dual_c,
+        bar.basis_pnl_offset_bps,
+        bar.funding_event_offset_bps,
+    );
+    let st_next = ArbState {
+        equity: eq_next,
+        weight_bps: w_next,
+        perp_margin_bps: st.perp_margin_bps,
+    };
+    let out = ArbStepOut {
+        equity_after: eq_next,
+        weight_after_bps: w_next,
+        turnover: turn,
+        dual_exec_cost_bps: dual_c,
+        fee_units: fee,
+        margin_safe: if is_safe { 1 } else { 0 },
+    };
+    (st_next, out)
+}

@@ -1,0 +1,10 @@
+module(
+    name = "near_rattle_core",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rattle", version = "0.0.0")
+local_path_override(
+    module_name = "rattle",
+    path = "../../vendor/rattle/rattle",
+)

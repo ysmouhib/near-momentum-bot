@@ -1,0 +1,111 @@
+-- Exact per-bar mark-to-market fixed-point accounting and strict prefix causality.
+-- Equity scale: 1_000_000 = 1.000000 initial capital (6 decimal digits).
+-- Signed bar return and funding carry use offset encoding:
+--   ret_offset = 10000 + ret_bps (e.g. +150 bps => 10150, -100 bps => 9900).
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from native.Bool use leb
+from native.List use length, take
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE, select_exec_cost_bps, trade_cost_units
+from near_rattle_specs.Execution use gp_next_weight_bps, turnover_bps
+from near_rattle_specs.Overlay use OverlayCfg, OverlaySt, can_enter, overlay_evaluate, should_flatten, size_mult_bps
+
+pub record ExecCfg : Type 0 where
+  pub max_weight_bps : ℕ
+  pub min_weight_bps : ℕ
+  pub trade_rate_bps : ℕ
+  pub max_passive_urgency_bps : ℕ
+
+pub record SimBar : Type 0 where
+  pub day_id : ℕ
+  pub w_aim_bps : ℕ
+  pub band_bps : ℕ
+  pub urgency_bps : ℕ
+  pub maker_bps : ℕ
+  pub taker_bps : ℕ
+  pub ret_offset_bps : ℕ       -- 10000 + signed bar return in bps
+  pub funding_offset_bps : ℕ   -- 10000 + signed funding receive/pay in bps
+  pub armed_bar : Bool
+
+pub record SimState : Type 0 where
+  pub equity : ℕ               -- scaled by 1_000_000
+  pub weight_bps : ℕ           -- current portfolio weight in [0, max_weight_bps]
+  pub overlay : OverlaySt
+  pub overlay_enabled : Bool
+
+pub record StepOut : Type 0 where
+  pub equity_after : ℕ
+  pub weight_after_bps : ℕ
+  pub turnover : ℕ
+  pub exec_cost_bps : ℕ
+  pub fee_units : ℕ
+
+-- Apply signed return offset and funding offset, then deduct turnover friction.
+abbrev pub apply_bar_mtm : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+apply_bar_mtm eq w_next turnover exec_cost_bps ret_offset fund_offset =
+  let eq_ret = cond (leb BPS_SCALE ret_offset)
+    (eq + (eq * w_next * (ret_offset - BPS_SCALE)) / 100000000)
+    (eq - (eq * w_next * (BPS_SCALE - ret_offset)) / 100000000) in
+  let eq_fund = cond (leb BPS_SCALE fund_offset)
+    (eq_ret + (eq * w_next * (fund_offset - BPS_SCALE)) / 100000000)
+    (eq_ret - (eq * w_next * (BPS_SCALE - fund_offset)) / 100000000) in
+  let fee = trade_cost_units eq turnover exec_cost_bps in
+  eq_fund - fee
+
+-- Single causal bar transition.
+abbrev pub step_sim : OverlayCfg → ExecCfg → SimState → SimBar → SimState × StepOut
+step_sim ocfg ecfg st bar =
+  let ov1 = cond st.overlay_enabled (overlay_evaluate st.overlay ocfg st.equity bar.day_id) st.overlay in
+  let flatten = st.overlay_enabled && should_flatten ov1 in
+  let allow_inc = cond st.overlay_enabled (can_enter ov1 bar.armed_bar) bar.armed_bar in
+  let mult = cond st.overlay_enabled (size_mult_bps ov1 ocfg) BPS_SCALE in
+  let scaled_aim = (bar.w_aim_bps * mult) / BPS_SCALE in
+  let raw_next = gp_next_weight_bps st.weight_bps scaled_aim bar.band_bps ecfg.trade_rate_bps ecfg.max_weight_bps in
+  let gated_next = cond flatten 0 (cond allow_inc raw_next (cond (leb raw_next st.weight_bps) raw_next st.weight_bps)) in
+  let w_next = cond (leb ecfg.min_weight_bps gated_next) gated_next 0 in
+  let turn = turnover_bps st.weight_bps w_next in
+  let eff_urgency = cond flatten BPS_SCALE bar.urgency_bps in
+  let exec_cost = select_exec_cost_bps eff_urgency ecfg.max_passive_urgency_bps bar.maker_bps bar.taker_bps in
+  let fee = trade_cost_units st.equity turn exec_cost in
+  let eq_next = apply_bar_mtm st.equity w_next turn exec_cost bar.ret_offset_bps bar.funding_offset_bps in
+  let st_next : SimState = record st { equity = eq_next; weight_bps = w_next; overlay = ov1 } in
+  let out : StepOut = record {
+      equity_after = eq_next;
+      weight_after_bps = w_next;
+      turnover = turn;
+      exec_cost_bps = exec_cost;
+      fee_units = fee;
+    } in
+  (st_next, out)
+
+-- Full bar-by-bar simulation fold.
+pub run_trace : OverlayCfg → ExecCfg → SimState → List SimBar → List StepOut
+run_trace _ _ _ [] = []
+run_trace ocfg ecfg st (b ∷ bs) =
+  let r = step_sim ocfg ecfg st b in
+  r.1 ∷ run_trace ocfg ecfg r.0 bs
+
+-- ============================================================================
+-- Machine-Checked Causality & Accounting Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Strict Prefix Causality (Zero Look-Ahead).
+-- Appending ANY future bars `ys` NEVER alters any past output on `xs`.
+pub trace_causal_prefix : (ocfg : OverlayCfg) (ecfg : ExecCfg) (st : SimState) (xs ys : List SimBar) →
+  take (length xs) (run_trace ocfg ecfg st (xs ++ ys)) ≡ run_trace ocfg ecfg st xs
+unfolding run_trace
+trace_causal_prefix _ _ _ [] _ = refl
+trace_causal_prefix ocfg ecfg st (x ∷ xs) ys =
+  let r = step_sim ocfg ecfg st x in
+  ap (λ tail. r.1 ∷ tail) (trace_causal_prefix ocfg ecfg r.0 xs ys)
+
+-- Theorem 2: Higher execution cost NEVER increases single-bar ending equity.
+pub higher_cost_never_helps_bar : (eq w_next turn c1 c2 ret_off fund_off : ℕ) →
+  c1 ≤ c2 →
+  apply_bar_mtm eq w_next turn c2 ret_off fund_off ≤ apply_bar_mtm eq w_next turn c1 ret_off fund_off
+higher_cost_never_helps_bar eq w_next turn c1 c2 ret_off fund_off h =
+  let hfee : (eq * turn * c1) / 100000000 ≤ (eq * turn * c2) / 100000000 = grind h in
+  grind hfee

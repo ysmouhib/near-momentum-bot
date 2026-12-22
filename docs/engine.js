@@ -1,389 +1,557 @@
-/* near-bot v2 engine — JavaScript port of src/near_bot/{data,indicators,score,backtest}.py
+/**
+ * Bit-exact JavaScript/BigInt ES-module mirror of the Anthropic Rattle (.rt) /
+ * AnTT (.antt) fixed-point kernel (Fees, Execution, Overlay, Accounting,
+ * DeltaNeutral, BasisOu, GlftQuotes, MarginSafety), plus client-side Dual-Leg
+ * GLFT/OU Simulator and 1,000,000-tick V8 benchmark harness.
  *
- * Faithful port of the Python engine so the web simulator runs the SAME
- * strategy the bot trades: causal indicators, composite conviction score with
- * regime gates, hysteresis entry/exit at next bar's open, volatility-target
- * sizing, fees + slippage on every fill, exact per-bar mark-to-market
- * accounting.
- *
- * Parity with the Python implementation is enforced by
- * experiments/parity_check.js (identical trades on shared fixture data).
- * Works in the browser (window.NearBotEngine) and Node (module.exports).
+ * Pinned bit-for-bit (0 ULP difference) across all 6 execution engines:
+ *   AnTT nf == Rattle Plain == Rattle Fast SoA == Rattle 4-Lane AVX2 SIMD == Python == V8 JS
  */
-(function (root, factory) {
-  if (typeof module !== "undefined" && module.exports) module.exports = factory();
-  else root.NearBotEngine = factory();
-})(typeof self !== "undefined" ? self : this, function () {
-  "use strict";
 
-  const NaN_ = Number.NaN;
+export const BPS_SCALE = 10000n;
+export const EQ_SCALE = 1000000n;
+export const BPS_SQ = 100000000n;
+export const INV_ZERO = 10000n;
+const MASK64 = 0xffffffffffffffffn;
 
-  // ---------------------------------------------------------------- defaults
-  function defaultParams() {
-    return {
-      mom_fast: 36, mom_slow: 120, vol_window: 48,
-      bo_window: 48, ofi_window: 24,
-      w_mom: 0.50, w_bo: 0.30, w_ofi: 0.20,
-      er_window: 48, er_min: 0.20, trend_window: 200,
-      theta_in: 0.25, theta_out: 0.0,
-      atr_period: 14, trail_atr: 3.0, max_hold_bars: 168,
-      target_vol: 0.40, min_weight: 0.05,
-    };
-  }
-  function defaultCosts() { return { taker_fee: 0.001, slippage: 0.0002 }; }
-  function barsPerYear(barMinutes) { return 365.0 * 24.0 * 60.0 / barMinutes; }
-
-  // ------------------------------------------------------------- aggregation
-  // Mirrors data.aggregate(): bucket 1m bars by floor(open_time / N minutes).
-  // rows: [{t(ms), open, high, low, close, volume, taker_buy}]
-  function aggregate(rows1m, minutes, dropIncomplete = true) {
-    const bucketMs = minutes * 60000;
-    const out = [];
-    let cur = null;
-    for (const r of rows1m) {
-      const b = Math.floor(r.t / bucketMs) * bucketMs;
-      if (!cur || cur.t !== b) {
-        if (cur) out.push(cur);
-        cur = { t: b, open: r.open, high: r.high, low: r.low, close: r.close,
-                volume: 0, taker_buy_volume: 0, _count: 0 };
-      }
-      cur.high = Math.max(cur.high, r.high);
-      cur.low = Math.min(cur.low, r.low);
-      cur.close = r.close;
-      cur.volume += r.volume;
-      cur.taker_buy_volume += r.taker_buy;
-      cur._count += 1;
-    }
-    if (cur) out.push(cur);
-    if (dropIncomplete && out.length && out[out.length - 1]._count < minutes) out.pop();
-    return out;
-  }
-
-  // -------------------------------------------------------- rolling helpers
-  // All match pandas semantics: NaN until `k` observations; std is ddof=1.
-  function rollMean(x, k) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      sum += x[i];
-      if (i >= k) sum -= x[i - k];
-      if (i >= k - 1) out[i] = sum / k;
-    }
-    return out;
-  }
-
-  function rollSum(x, k) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      const v = x[i];
-      if (!Number.isNaN(v)) sum += v;
-      if (i >= k) { const old = x[i - k]; if (!Number.isNaN(old)) sum -= old; }
-      if (i >= k - 1) out[i] = sum;
-    }
-    return out;
-  }
-
-  function rollStd(x, k) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    let sum = 0, sumsq = 0;
-    for (let i = 0; i < n; i++) {
-      const v = x[i];
-      if (!Number.isNaN(v)) { sum += v; sumsq += v * v; }
-      if (i >= k) {
-        const old = x[i - k];
-        if (!Number.isNaN(old)) { sum -= old; sumsq -= old * old; }
-      }
-      if (i >= k - 1) {
-        let varr = (sumsq - (sum * sum) / k) / (k - 1);  // ddof=1, like pandas
-        if (varr < 0 && varr > -1e-18) varr = 0;
-        out[i] = varr > 0 ? Math.sqrt(varr) : (varr === 0 ? 0 : NaN_);
-      }
-    }
-    return out;
-  }
-
-  function rollMax(x, k) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    for (let i = k - 1; i < n; i++) {
-      let m = -Infinity;
-      for (let j = i - k + 1; j <= i; j++) if (x[j] > m) m = x[j];
-      out[i] = m;
-    }
-    return out;
-  }
-
-  function rollMin(x, k) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    for (let i = k - 1; i < n; i++) {
-      let m = Infinity;
-      for (let j = i - k + 1; j <= i; j++) if (x[j] < m) m = x[j];
-      out[i] = m;
-    }
-    return out;
-  }
-
-  // pandas ewm(alpha, adjust=False, min_periods=p).mean() for series whose
-  // NaNs (if any) are leading-only.
-  function ewmAlpha(x, alpha, minPeriods) {
-    const n = x.length, out = new Float64Array(n).fill(NaN_);
-    let state = null, count = 0;
-    for (let i = 0; i < n; i++) {
-      const v = x[i];
-      if (Number.isNaN(v)) continue;
-      state = state === null ? v : state + alpha * (v - state);
-      count += 1;
-      if (count >= minPeriods) out[i] = state;
-    }
-    return out;
-  }
-
-  // -------------------------------------------------------------- indicators
-  function logReturns(close) {
-    const n = close.length, out = new Float64Array(n).fill(NaN_);
-    for (let i = 1; i < n; i++) out[i] = Math.log(close[i] / close[i - 1]);
-    return out;
-  }
-
-  function realizedVol(close, win) { return rollStd(logReturns(close), win); }
-
-  function tsmom(close, lookback, volWin) {
-    const n = close.length, out = new Float64Array(n).fill(NaN_);
-    const vol = realizedVol(close, volWin);
-    const sq = Math.sqrt(lookback);
-    for (let i = lookback; i < n; i++) {
-      const v = vol[i];
-      if (!Number.isNaN(v) && v !== 0) out[i] = (close[i] / close[i - lookback] - 1) / (v * sq);
-    }
-    return out;
-  }
-
-  function efficiencyRatio(close, win) {
-    const n = close.length, out = new Float64Array(n).fill(NaN_);
-    const absDiff = new Float64Array(n).fill(NaN_);
-    for (let i = 1; i < n; i++) absDiff[i] = Math.abs(close[i] - close[i - 1]);
-    const path = rollSum(absDiff, win);
-    for (let i = win; i < n; i++) {
-      const p = path[i];
-      if (!Number.isNaN(p) && p !== 0) out[i] = Math.abs(close[i] - close[i - win]) / p;
-    }
-    return out;
-  }
-
-  function donchianPosition(high, low, close, win) {
-    const n = close.length, out = new Float64Array(n).fill(NaN_);
-    const hh = rollMax(high, win), ll = rollMin(low, win);
-    for (let i = 0; i < n; i++) {
-      const span = hh[i] - ll[i];
-      if (!Number.isNaN(span) && span !== 0)
-        out[i] = Math.max(-1, Math.min(1, 2 * (close[i] - ll[i]) / span - 1));
-    }
-    return out;
-  }
-
-  function ofiZscore(taker, volume, win) {
-    const n = volume.length, out = new Float64Array(n).fill(NaN_);
-    const ofi = new Float64Array(n).fill(NaN_);
-    for (let i = 0; i < n; i++)
-      if (volume[i] !== 0) ofi[i] = Math.max(-1, Math.min(1, 2 * Math.max(0, Math.min(1, taker[i] / volume[i])) - 1));
-    const smooth = ewmAlpha(ofi, 2.0 / (win + 1.0), win);  // span convention
-    const disp = rollStd(ofi, win);
-    for (let i = 0; i < n; i++) {
-      const d = disp[i];
-      if (!Number.isNaN(smooth[i]) && !Number.isNaN(d) && d !== 0)
-        out[i] = Math.max(-3, Math.min(3, smooth[i] / d));
-    }
-    return out;
-  }
-
-  function atr(high, low, close, period) {
-    const n = close.length, tr = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const hl = high[i] - low[i];
-      if (i === 0) { tr[i] = hl; continue; }
-      const pc = close[i - 1];
-      tr[i] = Math.max(hl, Math.abs(high[i] - pc), Math.abs(low[i] - pc));
-    }
-    return ewmAlpha(tr, 1.0 / period, period);
-  }
-
-  function addAll(bars, p) {
-    const n = bars.length;
-    const open = new Float64Array(n), high = new Float64Array(n),
-          low = new Float64Array(n), close = new Float64Array(n),
-          vol = new Float64Array(n), taker = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      open[i] = bars[i].open; high[i] = bars[i].high; low[i] = bars[i].low;
-      close[i] = bars[i].close; vol[i] = bars[i].volume; taker[i] = bars[i].taker_buy_volume;
-    }
-    return {
-      n, t: bars.map(b => b.t), open, high, low, close,
-      vol_bar: realizedVol(close, p.vol_window),
-      mom_fast: tsmom(close, p.mom_fast, p.vol_window),
-      mom_slow: tsmom(close, p.mom_slow, p.vol_window),
-      breakout: donchianPosition(high, low, close, p.bo_window),
-      ofi_z: ofiZscore(taker, vol, p.ofi_window),
-      er: efficiencyRatio(close, p.er_window),
-      trend_ma: rollMean(close, p.trend_window),
-      atr: atr(high, low, close, p.atr_period),
-    };
-  }
-
-  // ------------------------------------------------------------------- score
-  function computeScore(f, p) {
-    const n = f.n, score = new Float64Array(n).fill(NaN_);
-    for (let i = 0; i < n; i++) {
-      const warm = !(Number.isNaN(f.mom_fast[i]) || Number.isNaN(f.mom_slow[i]) ||
-                     Number.isNaN(f.breakout[i]) || Number.isNaN(f.ofi_z[i]) ||
-                     Number.isNaN(f.er[i]) || Number.isNaN(f.trend_ma[i]) ||
-                     Number.isNaN(f.vol_bar[i]) || Number.isNaN(f.atr[i]));
-      if (!warm) continue;
-      const mom = 0.5 * Math.tanh(f.mom_fast[i]) + 0.5 * Math.tanh(f.mom_slow[i]);
-      let s = p.w_mom * mom + p.w_bo * f.breakout[i] + p.w_ofi * (f.ofi_z[i] / 3.0);
-      s = Math.max(-1, Math.min(1, s));
-      const gated = f.close[i] > f.trend_ma[i] && f.er[i] >= p.er_min;
-      score[i] = gated ? s : 0.0;
-    }
-    return score;
-  }
-
-  // ---------------------------------------------------------------- backtest
-  function positionWeight(volBar, barMinutes, targetVol, minWeight, maxWeight = 1.0) {
-    if (!Number.isFinite(volBar) || volBar <= 0) return 0.0;
-    const annVol = volBar * Math.sqrt(barsPerYear(barMinutes));
-    const w = Math.min(maxWeight, targetVol / annVol);
-    return w >= minWeight ? w : 0.0;
-  }
-
-  function run(f, p, costs, barMinutes, score) {
-    const n = f.n;
-    score = score || computeScore(f, p);
-    const fee = costs.taker_fee, slip = costs.slippage;
-    const ret = new Float64Array(n), posArr = new Float64Array(n);
-    const trades = [];
-    let w = 0, entryBar = -1, peak = 0, fillIn = 0, lastCounted = -1;
-
-    function closeTrade(exitBar, fillOut, reason, held) {
-      const gross = fillOut / fillIn - 1.0;
-      const net = gross - 2.0 * fee;
-      trades.push({ entry_time: f.t[entryBar], exit_time: f.t[exitBar],
-                    entry_price: fillIn, exit_price: fillOut, weight: w,
-                    reason_out: reason, gross_pct: gross, net_pct: net,
-                    weighted_net: net * w, bars_held: held });
-    }
-
-    let i = 1;
-    while (i < n - 1) {
-      if (w === 0) {
-        const s = score[i];
-        if (Number.isFinite(s) && s > p.theta_in) {
-          const wNew = positionWeight(f.vol_bar[i], barMinutes, p.target_vol, p.min_weight);
-          if (wNew > 0) {
-            w = wNew;
-            entryBar = i + 1;
-            fillIn = f.open[entryBar] * (1.0 + slip);
-            peak = f.close[entryBar];
-            ret[entryBar] += w * (f.close[entryBar] / fillIn - 1.0) - w * fee;
-            posArr[entryBar] = w;
-            lastCounted = entryBar;
-            i += 1;
-            continue;
-          }
-        }
-        i += 1;
-        continue;
-      }
-      if (i > entryBar) {
-        ret[i] += w * (f.close[i] / f.close[i - 1] - 1.0);
-        lastCounted = i;
-      }
-      posArr[i] = w;
-      if (f.close[i] > peak) peak = f.close[i];
-
-      let exitReason = null;
-      const s = score[i];
-      if (Number.isFinite(s) && s < p.theta_out) exitReason = "score_fade";
-      else if (f.close[i] < peak - p.trail_atr * f.atr[i]) exitReason = "trail_stop";
-      else if (i - entryBar + 1 >= p.max_hold_bars) exitReason = "time_stop";
-
-      if (exitReason !== null) {
-        const exitBar = i + 1;
-        const fillOut = f.open[exitBar] * (1.0 - slip);
-        ret[exitBar] += w * (fillOut / f.close[i] - 1.0) - w * fee;
-        closeTrade(exitBar, fillOut, exitReason, exitBar - entryBar);
-        w = 0;
-        i += 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (w > 0) {
-      const exitBar = n - 1;
-      const fillOut = f.close[exitBar] * (1.0 - slip);
-      if (lastCounted === exitBar) ret[exitBar] -= w * (fee + slip);
-      else ret[exitBar] += w * (fillOut / f.close[exitBar - 1] - 1.0) - w * fee;
-      closeTrade(exitBar, fillOut, "end_of_data", exitBar - entryBar + 1);
-    }
-    return { trades, bar_returns: ret, position: posArr,
-             metrics: computeMetrics(trades, ret, posArr, f.close, barMinutes) };
-  }
-
-  // ---------------------------------------------------------------- metrics
-  function computeMetrics(trades, ret, posArr, close, barMinutes) {
-    const bpy = barsPerYear(barMinutes), n = ret.length;
-    const equity = new Float64Array(n);
-    let acc = 1.0;
-    for (let i = 0; i < n; i++) { acc *= 1.0 + ret[i]; equity[i] = acc; }
-    let peakEq = -Infinity, maxDd = 0;
-    for (let i = 0; i < n; i++) {
-      if (equity[i] > peakEq) peakEq = equity[i];
-      const dd = equity[i] / peakEq - 1.0;
-      if (dd < maxDd) maxDd = dd;
-    }
-    let sum = 0, sumsq = 0, dsum = 0, dsq = 0, ndown = 0;
-    for (let i = 0; i < n; i++) {
-      sum += ret[i]; sumsq += ret[i] * ret[i];
-      if (ret[i] < 0) { dsum += ret[i]; dsq += ret[i] * ret[i]; ndown += 1; }
-    }
-    const mu = sum / n;
-    // population std (ddof=0) — matches numpy .std() used by the Python engine
-    const sd = Math.sqrt(Math.max(0, (sumsq - (sum * sum) / n) / n));
-    let sdDown = 0;
-    if (ndown > 1) sdDown = Math.sqrt(Math.max(0, (dsq - (dsum * dsum) / ndown) / ndown));
-    const annReturn = equity[n - 1] > 0
-      ? Math.exp(Math.log(equity[n - 1]) * bpy / n) - 1.0 : -1.0;
-    const exposure = posArr.reduce((c, v) => c + (v > 0 ? 1 : 0), 0) / n;
-
-    const m = {
-      total_return: equity[n - 1] - 1.0, ann_return: annReturn,
-      ann_vol: sd * Math.sqrt(bpy),
-      sharpe: sd > 0 ? mu / sd * Math.sqrt(bpy) : 0,
-      sortino: sdDown > 0 ? mu / sdDown * Math.sqrt(bpy) : 0,
-      max_drawdown: maxDd,
-      calmar: maxDd < 0 ? annReturn / Math.abs(maxDd) : 0,
-      exposure, buy_hold: close[n - 1] / close[0] - 1.0, n_bars: n,
-      n_trades: trades.length,
-    };
-    if (!trades.length) return m;
-    const nets = trades.map(t => t.net_pct), wnets = trades.map(t => t.weighted_net);
-    const grossW = trades.map(t => t.gross_pct * t.weight);
-    const wins = wnets.filter(x => x > 0), losses = wnets.filter(x => x <= 0);
-    const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-    const grossLoss = Math.abs(losses.reduce((s, x) => s + x, 0));
-    Object.assign(m, {
-      win_rate: wins.length / wnets.length,
-      expectancy: mean(nets),
-      expectancy_weighted: mean(wnets),
-      expectancy_gross: mean(grossW),
-      cost_drag: mean(grossW) - mean(wnets),
-      profit_factor: grossLoss > 0 ? wins.reduce((s, x) => s + x, 0) / grossLoss : Infinity,
-      turnover: 2.0 * trades.reduce((s, t) => s + t.weight, 0),
-      avg_bars_held: mean(trades.map(t => t.bars_held)),
-      avg_weight: mean(trades.map(t => t.weight)),
-    });
-    return m;
-  }
-
-  return { defaultParams, defaultCosts, barsPerYear, aggregate, addAll,
-           computeScore, positionWeight, run, computeMetrics };
+export const Mode = Object.freeze({
+  DISARMED: 0,
+  ARMED: 1,
+  STOPPED: 2,
 });
+
+export function isqrtBigInt(n) {
+  let x = BigInt(n);
+  if (x < 0n) throw new RangeError("negative isqrt");
+  if (x < 2n) return x;
+  let lo = 1n;
+  let hi = 1n << BigInt((x.toString(2).length + 1) >> 1);
+  if (hi > x) hi = x;
+  let ans = 1n;
+  while (lo <= hi) {
+    const mid = lo + ((hi - lo) >> 1n);
+    if (mid <= x / mid) {
+      ans = mid;
+      lo = mid + 1n;
+    } else {
+      hi = mid - 1n;
+    }
+  }
+  return ans;
+}
+
+export function sqrtImpactBps(etaBps, volBps, sqrtPart) {
+  return Number((BigInt(etaBps) * BigInt(volBps) * BigInt(sqrtPart)) / 100000n);
+}
+
+export function takerFrictionBps(takerFee, halfSpread, impact) {
+  return Number(BigInt(takerFee) + BigInt(halfSpread) + BigInt(impact));
+}
+
+export function adverseSelectionBps(advCoeffBps, toxicityBps) {
+  return Number((BigInt(advCoeffBps) * BigInt(toxicityBps)) / BPS_SCALE);
+}
+
+export function makerExpectedFrictionBps(makerFee, advSel, missPenalty) {
+  return Number(BigInt(makerFee) + BigInt(advSel) + BigInt(missPenalty));
+}
+
+export function chooseExecMode(urgency, maxPassive, makerBps, takerBps) {
+  if (BigInt(urgency) <= BigInt(maxPassive)) {
+    return BigInt(makerBps) <= BigInt(takerBps) ? 0 : 1;
+  }
+  return 1;
+}
+
+export function selectExecCostBps(urgency, maxPassive, makerBps, takerBps) {
+  if (BigInt(urgency) <= BigInt(maxPassive)) {
+    return BigInt(makerBps) <= BigInt(takerBps) ? Number(makerBps) : Number(takerBps);
+  }
+  return Number(takerBps);
+}
+
+export function tradeCostUnits(equity, turnoverBpsVal, frictionBps) {
+  return Number((BigInt(equity) * BigInt(turnoverBpsVal) * BigInt(frictionBps)) / BPS_SQ);
+}
+
+export function turnoverBps(wOld, wNew) {
+  const a = BigInt(wOld);
+  const b = BigInt(wNew);
+  return Number(a >= b ? a - b : b - a);
+}
+
+export function gpNextWeightBps(wCur, wAim, band, rateBps, maxW) {
+  const mw = BigInt(maxW);
+  const cur = BigInt(wCur) <= mw ? BigInt(wCur) : mw;
+  const aim = BigInt(wAim) <= mw ? BigInt(wAim) : mw;
+  const bnd = BigInt(band);
+  const rate = BigInt(rateBps) <= BPS_SCALE ? BigInt(rateBps) : BPS_SCALE;
+  if (cur <= aim) {
+    const diff = aim - cur;
+    if (diff <= bnd) return Number(cur);
+    const edge = aim - bnd;
+    const delta = ((edge - cur) * rate) / BPS_SCALE;
+    return Number(cur + delta);
+  }
+  const diff = cur - aim;
+  if (diff <= bnd) return Number(cur);
+  const edge = aim + bnd;
+  const delta = ((cur - edge) * rate) / BPS_SCALE;
+  return Number(cur - delta);
+}
+
+export function roundQtyFloor(qty, step) {
+  const s = BigInt(step);
+  if (s <= 0n) return 0;
+  return Number((BigInt(qty) / s) * s);
+}
+
+export function overlayArm(st, cfg) {
+  if (st.mode === Mode.ARMED) return { ...st };
+  if (st.mode === Mode.DISARMED) {
+    return { ...st, mode: Mode.ARMED, cooldown_left: cfg.cooldown_trades, halted_day: false };
+  }
+  return {
+    ...st, mode: Mode.ARMED, cooldown_left: cfg.cooldown_trades, halted_day: false,
+    has_rearm_peak: true, rearm_peak: 0,
+  };
+}
+
+export function overlayDisarm(st) {
+  if (st.mode === Mode.DISARMED) return { ...st };
+  if (st.mode === Mode.ARMED) return { ...st, mode: Mode.DISARMED };
+  return { ...st, mode: Mode.DISARMED, has_rearm_peak: true, rearm_peak: 0 };
+}
+
+export function overlayEvaluate(st, cfg, eq, day) {
+  const sameDay = day === st.day_id;
+  const dayId1 = sameDay ? st.day_id : day;
+  const dayStart1 = sameDay ? st.day_start_eq : eq;
+  const halted0 = sameDay ? st.halted_day : false;
+  const hwm1 = Math.max(st.hwm, eq);
+  const rpCand = Math.max(st.rearm_peak, eq);
+  const keepRp = Boolean(st.has_rearm_peak && rpCand < hwm1);
+  const rp1 = keepRp ? rpCand : 0;
+  const stopRef = keepRp ? rp1 : hwm1;
+
+  const base = {
+    ...st, hwm: hwm1, has_rearm_peak: keepRp, rearm_peak: rp1,
+    day_id: dayId1, day_start_eq: dayStart1, halted_day: halted0,
+  };
+  if (st.mode === Mode.STOPPED) return base;
+
+  const eqScaled = BigInt(eq) * BPS_SCALE;
+  const tripStop = stopRef > 0 && eqScaled <= BigInt(stopRef) * BigInt(cfg.full_stop_keep_bps);
+  if (tripStop) return { ...base, mode: Mode.STOPPED, half_tier: false };
+
+  const tripDay = dayStart1 > 0 && eqScaled <= BigInt(dayStart1) * BigInt(cfg.daily_halt_keep_bps);
+  const halted1 = tripDay ? true : halted0;
+  let half1;
+  if (st.half_tier) {
+    half1 = !(BigInt(hwm1) * BigInt(cfg.half_clear_keep_bps) < eqScaled);
+  } else {
+    half1 = hwm1 > 0 && eqScaled <= BigInt(hwm1) * BigInt(cfg.half_on_keep_bps);
+  }
+  return { ...base, halted_day: halted1, half_tier: half1 };
+}
+
+export function canEnter(st, armedBar = true) {
+  return st.mode === Mode.ARMED && !st.halted_day && Boolean(armedBar);
+}
+
+export function shouldFlatten(st) {
+  return st.mode === Mode.STOPPED;
+}
+
+export function sizeMultBps(st, cfg) {
+  const m1 = st.half_tier ? BigInt(cfg.tier_mult_bps) : BPS_SCALE;
+  const m2 = st.cooldown_left > 0 ? (m1 * BigInt(cfg.transition_mult_bps)) / BPS_SCALE : m1;
+  const floored = m2 >= BigInt(cfg.min_mult_bps) ? m2 : BigInt(cfg.min_mult_bps);
+  return Number(floored <= BPS_SCALE ? floored : BPS_SCALE);
+}
+
+export function applyBarMtm(eq, wNext, turn, execCostBps, retOffset, fundOffset) {
+  const e = BigInt(eq);
+  const w = BigInt(wNext);
+  const rOff = BigInt(retOffset);
+  const fOff = BigInt(fundOffset);
+
+  let eqRet;
+  if (BPS_SCALE <= rOff) {
+    eqRet = e + (e * w * (rOff - BPS_SCALE)) / BPS_SQ;
+  } else {
+    const loss = (e * w * (BPS_SCALE - rOff)) / BPS_SQ;
+    eqRet = e >= loss ? e - loss : 0n;
+  }
+
+  let eqFund;
+  if (BPS_SCALE <= fOff) {
+    eqFund = eqRet + (e * w * (fOff - BPS_SCALE)) / BPS_SQ;
+  } else {
+    const fl = (e * w * (BPS_SCALE - fOff)) / BPS_SQ;
+    eqFund = eqRet >= fl ? eqRet - fl : 0n;
+  }
+
+  const fee = BigInt(tradeCostUnits(eq, turn, execCostBps));
+  return Number(eqFund >= fee ? eqFund - fee : 0n);
+}
+
+export function stepSim(ocfg, ecfg, st, bar) {
+  const ov1 = st.overlay_enabled ? overlayEvaluate(st.overlay, ocfg, st.equity, bar.day_id) : st.overlay;
+  const flatten = st.overlay_enabled && shouldFlatten(ov1);
+  const allowInc = st.overlay_enabled ? canEnter(ov1, bar.armed_bar) : Boolean(bar.armed_bar);
+  const mult = st.overlay_enabled ? sizeMultBps(ov1, ocfg) : Number(BPS_SCALE);
+  const scaledAim = Number((BigInt(bar.w_aim_bps) * BigInt(mult)) / BPS_SCALE);
+  const rawNext = gpNextWeightBps(st.weight_bps, scaledAim, bar.band_bps, ecfg.trade_rate_bps, ecfg.max_weight_bps);
+  let gatedNext;
+  if (flatten) gatedNext = 0;
+  else if (allowInc || rawNext <= st.weight_bps) gatedNext = rawNext;
+  else gatedNext = st.weight_bps;
+  const wNext = ecfg.min_weight_bps <= gatedNext ? gatedNext : 0;
+  const turn = turnoverBps(st.weight_bps, wNext);
+  const effUrgency = flatten ? Number(BPS_SCALE) : bar.urgency_bps;
+  const execCost = selectExecCostBps(effUrgency, ecfg.max_passive_urgency_bps, bar.maker_bps, bar.taker_bps);
+  const fee = tradeCostUnits(st.equity, turn, execCost);
+  const eqNext = applyBarMtm(st.equity, wNext, turn, execCost, bar.ret_offset_bps, bar.funding_offset_bps);
+  return [
+    { equity: eqNext, weight_bps: wNext, overlay: ov1, overlay_enabled: st.overlay_enabled },
+    { equity_after: eqNext, weight_after_bps: wNext, turnover: turn, exec_cost_bps: execCost, fee_units: fee },
+  ];
+}
+
+// ============================================================================
+// New v2 Delta-Neutral OU Basis, GLFT L2 Quoting & Margin Safety Mirrors
+// ============================================================================
+
+export function dualLegWealth(reserve, qSpot, qPerp, s0, b0, s1, b1) {
+  const a = BigInt(reserve) + BigInt(s1) * BigInt(qSpot) + (BigInt(s0) + BigInt(b0)) * BigInt(qPerp);
+  const d1 = BigInt(s0) * BigInt(qSpot);
+  const after1 = a >= d1 ? a - d1 : 0n;
+  const d2 = (BigInt(s1) + BigInt(b1)) * BigInt(qPerp);
+  return Number(after1 >= d2 ? after1 - d2 : 0n);
+}
+
+export function dualRoundtripCostBps(spotCost, perpCost, safetyBps) {
+  return Number(2n * (BigInt(spotCost) + BigInt(perpCost)) + BigInt(safetyBps));
+}
+
+export function ouEntryThresholdBps(spotCost, perpCost, safetyBps, zSigmaBps) {
+  return dualRoundtripCostBps(spotCost, perpCost, safetyBps) + Number(zSigmaBps);
+}
+
+export function ouExitThresholdBps(entryThresh, hysteresisBps) {
+  return Math.max(0, Number(entryThresh) - Number(hysteresisBps));
+}
+
+export function ouShouldEnter(expectedEdgeBps, entryThresh, fundOffset, minFundOffset) {
+  return entryThresh <= expectedEdgeBps && minFundOffset <= fundOffset;
+}
+
+export function ouShouldExit(expectedEdgeBps, exitThresh, fundOffset, unwindFundFloor) {
+  return expectedEdgeBps <= exitThresh || fundOffset <= unwindFundFloor;
+}
+
+export function ouNextTargetBps(curW, maxW, expectedEdgeBps, entryT, exitT, fundOffset, minFundOffset, unwindFundFloor) {
+  const cw = Math.min(curW, maxW);
+  if (ouShouldExit(expectedEdgeBps, exitT, fundOffset, unwindFundFloor)) return 0;
+  if (ouShouldEnter(expectedEdgeBps, entryT, fundOffset, minFundOffset)) return maxW;
+  return cw;
+}
+
+export function glftReservationPx(midPx, invOffset, gammaTicks) {
+  const inv = BigInt(invOffset);
+  const g = BigInt(gammaTicks);
+  const m = BigInt(midPx);
+  if (INV_ZERO <= inv) {
+    const skew = ((inv - INV_ZERO) * g) / BPS_SCALE;
+    return Number(m >= skew ? m - skew : 0n);
+  }
+  const skew = ((INV_ZERO - inv) * g) / BPS_SCALE;
+  return Number(m + skew);
+}
+
+export function glftHalfSpreadTicks(baseHalfTicks, volTicks, vpinBps, vpinCoeffTicks) {
+  return Number(BigInt(baseHalfTicks) + BigInt(volTicks) + (BigInt(vpinBps) * BigInt(vpinCoeffTicks)) / BPS_SCALE);
+}
+
+export function glftBidPx(resPx, halfSpread) {
+  return Math.max(0, Number(resPx) - Number(halfSpread));
+}
+
+export function glftAskPx(resPx, halfSpread) {
+  return Number(resPx) + Number(halfSpread);
+}
+
+export function perpEquityAfterSpike(perpMargin, shortNotional, priceMultBps) {
+  const pm = BigInt(priceMultBps);
+  const delta = pm >= BPS_SCALE ? pm - BPS_SCALE : 0n;
+  const loss = (BigInt(shortNotional) * delta) / BPS_SCALE;
+  const m = BigInt(perpMargin);
+  return Number(m >= loss ? m - loss : 0n);
+}
+
+export function perpMaintMarginReq(shortNotional, priceMultBps, mmrBps) {
+  return Number((BigInt(shortNotional) * BigInt(priceMultBps) * BigInt(mmrBps)) / BPS_SQ);
+}
+
+export function stepArbBar(cfg, st, bar) {
+  const spotC = selectExecCostBps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.spot_maker_bps, bar.spot_taker_bps);
+  const perpC = selectExecCostBps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.perp_maker_bps, bar.perp_taker_bps);
+  const dualC = spotC + perpC;
+  const entryT = ouEntryThresholdBps(spotC, perpC, cfg.safety_bps, bar.z_sigma_bps);
+  const exitT = ouExitThresholdBps(entryT, cfg.hysteresis_bps);
+  const rawAim = ouNextTargetBps(
+    st.weight_bps, cfg.max_weight_bps, bar.expected_edge_bps, entryT, exitT,
+    bar.signal_fund_offset_bps, cfg.min_fund_offset, cfg.unwind_fund_floor,
+  );
+  const isSafe = bar.price_spike_mult_bps <= cfg.max_spike_mult_bps;
+  const effAim = isSafe ? rawAim : 0;
+  const wNext = gpNextWeightBps(st.weight_bps, effAim, cfg.band_bps, cfg.trade_rate_bps, cfg.max_weight_bps);
+  const turn = turnoverBps(st.weight_bps, wNext);
+  const fee = tradeCostUnits(st.equity, turn, dualC);
+  const eqNext = applyBarMtm(st.equity, wNext, turn, dualC, bar.basis_pnl_offset_bps, bar.funding_event_offset_bps);
+  return [
+    { equity: eqNext, weight_bps: wNext, perp_margin_bps: st.perp_margin_bps },
+    {
+      equity_after: eqNext,
+      weight_after_bps: wNext,
+      turnover: turn,
+      dual_exec_cost_bps: dualC,
+      fee_units: fee,
+      margin_safe: isSafe ? 1 : 0,
+    },
+  ];
+}
+
+export function computeParityVectors() {
+  const v_impact_1 = sqrtImpactBps(45, 120, 100);
+  const v_taker_1 = takerFrictionBps(10, 3, v_impact_1);
+  const v_maker_1 = makerExpectedFrictionBps(2, adverseSelectionBps(8, 5000), 3);
+  const v_sel_passive = selectExecCostBps(4000, 6500, v_maker_1, v_taker_1);
+  const v_sel_urgent = selectExecCostBps(8000, 6500, v_maker_1, v_taker_1);
+  const v_gp_in_band = gpNextWeightBps(4000, 4400, 500, 5500, 10000);
+  const v_gp_up = gpNextWeightBps(2000, 7500, 500, 5500, 10000);
+  const v_gp_down = gpNextWeightBps(8000, 2000, 600, 5500, 10000);
+  const v_lot_round = roundQtyFloor(1234567, 1000);
+
+  const ocfg = {
+    daily_halt_keep_bps: 9800, half_on_keep_bps: 9500, half_clear_keep_bps: 9700, full_stop_keep_bps: 9000,
+    cooldown_trades: 3, tier_mult_bps: 5000, transition_mult_bps: 5000, min_mult_bps: 2500,
+  };
+  const initOv = {
+    mode: Mode.ARMED, hwm: 1000000, has_rearm_peak: false, rearm_peak: 0,
+    day_id: 1, day_start_eq: 1000000, halted_day: false, half_tier: false, cooldown_left: 0,
+  };
+  const s1 = overlayEvaluate(initOv, ocfg, 890000, 1);
+  const s2 = overlayArm(s1, ocfg);
+  const s3 = overlayEvaluate(s2, ocfg, 890000, 2);
+  const v_ov_mult_after_rearm = sizeMultBps(s3, ocfg);
+
+  const ecfg = { max_weight_bps: 10000, min_weight_bps: 400, trade_rate_bps: 5500, max_passive_urgency_bps: 6500 };
+  const bars = [
+    { day_id: 1, w_aim_bps: 6000, band_bps: 400, urgency_bps: 4000, maker_bps: 9, taker_bps: 18, ret_offset_bps: 10120, funding_offset_bps: 9998, armed_bar: true },
+    { day_id: 1, w_aim_bps: 3400, band_bps: 500, urgency_bps: 4500, maker_bps: 9, taker_bps: 18, ret_offset_bps: 9940, funding_offset_bps: 10000, armed_bar: true },
+    { day_id: 2, w_aim_bps: 8500, band_bps: 400, urgency_bps: 7500, maker_bps: 10, taker_bps: 20, ret_offset_bps: 10250, funding_offset_bps: 10005, armed_bar: true },
+    { day_id: 2, w_aim_bps: 1000, band_bps: 300, urgency_bps: 3000, maker_bps: 8, taker_bps: 16, ret_offset_bps: 9880, funding_offset_bps: 10000, armed_bar: true },
+  ];
+  let st = { equity: 1000000, weight_bps: 0, overlay: initOv, overlay_enabled: true };
+  const v_trace_out = [];
+  for (const b of bars) {
+    const [stNext, out] = stepSim(ocfg, ecfg, st, b);
+    st = stNext;
+    v_trace_out.push(out);
+  }
+
+  const v_ou_entry_thresh = ouEntryThresholdBps(4, 3, 4, 12);
+  const v_ou_target_enter = ouNextTargetBps(0, 4500, 35, v_ou_entry_thresh, ouExitThresholdBps(v_ou_entry_thresh, 6), 10002, 9995, 9975);
+  const v_ou_target_hold = ouNextTargetBps(3000, 4500, 26, v_ou_entry_thresh, ouExitThresholdBps(v_ou_entry_thresh, 6), 10001, 9995, 9975);
+  const v_glft_res_skewed = glftReservationPx(50000, 12500, 120);
+  const v_glft_bid_1 = glftBidPx(v_glft_res_skewed, glftHalfSpreadTicks(10, 8, 4500, 60));
+  const v_glft_ask_1 = glftAskPx(v_glft_res_skewed, glftHalfSpreadTicks(10, 8, 4500, 60));
+  const v_dn_shock_up = dualLegWealth(50000000, 100, 100, 40000, 300, 60000, 50);
+  const v_dn_shock_down = dualLegWealth(50000000, 100, 100, 40000, 300, 24000, 50);
+  const v_margin_eq_80pct_spike = perpEquityAfterSpike(500000, 500000, 18000);
+  const v_margin_req_80pct_spike = perpMaintMarginReq(500000, 18000, 500);
+
+  const acfg = {
+    max_weight_bps: 4500, trade_rate_bps: 7500, band_bps: 200, max_passive_urgency_bps: 6500,
+    hysteresis_bps: 6, safety_bps: 4, min_fund_offset: 9995, unwind_fund_floor: 9975,
+    mmr_bps: 500, max_spike_mult_bps: 18000,
+  };
+  const arbBars = [
+    { expected_edge_bps: 34, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 4000, basis_pnl_offset_bps: 10006, funding_event_offset_bps: 10000, signal_fund_offset_bps: 10002, price_spike_mult_bps: 10120 },
+    { expected_edge_bps: 24, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 3500, basis_pnl_offset_bps: 10009, funding_event_offset_bps: 10004, signal_fund_offset_bps: 10003, price_spike_mult_bps: 10090 },
+    { expected_edge_bps: 18, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 8000, basis_pnl_offset_bps: 9994, funding_event_offset_bps: 10000, signal_fund_offset_bps: 9970, price_spike_mult_bps: 10200 },
+    { expected_edge_bps: 40, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 4000, basis_pnl_offset_bps: 10002, funding_event_offset_bps: 10000, signal_fund_offset_bps: 10005, price_spike_mult_bps: 18500 },
+  ];
+  let ast = { equity: 1000000, weight_bps: 0, perp_margin_bps: 5000 };
+  const v_arb_trace_out = [];
+  for (const b of arbBars) {
+    const [stN, out] = stepArbBar(acfg, ast, b);
+    ast = stN;
+    v_arb_trace_out.push(out);
+  }
+
+  return {
+    v_impact_1, v_taker_1, v_maker_1, v_sel_passive, v_sel_urgent,
+    v_gp_in_band, v_gp_up, v_gp_down, v_lot_round, v_ov_mult_after_rearm, v_trace_out,
+    v_ou_entry_thresh, v_ou_target_enter, v_ou_target_hold,
+    v_glft_res_skewed, v_glft_bid_1, v_glft_ask_1,
+    v_dn_shock_up, v_dn_shock_down, v_margin_eq_80pct_spike, v_margin_req_80pct_spike,
+    v_arb_trace_out,
+  };
+}
+
+export function benchArbTicks(ticks = 1000000) {
+  const nTicks = Math.floor(ticks / 4) * 4;
+  const nSteps = nTicks / 4;
+  const acfg = {
+    max_weight_bps: 4500, trade_rate_bps: 7500, band_bps: 200, max_passive_urgency_bps: 6500,
+    hysteresis_bps: 6, safety_bps: 4, min_fund_offset: 9995, unwind_fund_floor: 9975,
+    mmr_bps: 500, max_spike_mult_bps: 18000,
+  };
+  const edges = new Uint32Array(nTicks);
+  const zsigs = new Uint32Array(nTicks);
+  const smks = new Uint32Array(nTicks);
+  const stks = new Uint32Array(nTicks);
+  const pmks = new Uint32Array(nTicks);
+  const ptks = new Uint32Array(nTicks);
+  const urgs = new Uint32Array(nTicks);
+  const bos = new Uint32Array(nTicks);
+  const fos = new Uint32Array(nTicks);
+  const sfos = new Uint32Array(nTicks);
+  const sps = new Uint32Array(nTicks);
+
+  let rng = 0x9e3779b97f4a7c15n;
+  for (let i = 0; i < nTicks; i++) {
+    rng ^= (rng >> 12n) & MASK64;
+    rng ^= (rng << 25n) & MASK64;
+    rng ^= (rng >> 27n) & MASK64;
+    const r1 = (rng * 0x2545f4914f6cdd1dn) & MASK64;
+
+    rng ^= (rng >> 12n) & MASK64;
+    rng ^= (rng << 25n) & MASK64;
+    rng ^= (rng >> 27n) & MASK64;
+    const r2 = (rng * 0x2545f4914f6cdd1dn) & MASK64;
+
+    edges[i] = Number(8n + (r1 % 48n));
+    zsigs[i] = Number(4n + ((r1 >> 8n) % 12n));
+    smks[i] = Number(2n + ((r1 >> 16n) % 4n));
+    stks[i] = Number(9n + ((r1 >> 20n) % 6n));
+    pmks[i] = Number(2n + ((r1 >> 24n) % 3n));
+    ptks[i] = Number(5n + ((r1 >> 28n) % 5n));
+    urgs[i] = Number(1500n + ((r1 >> 32n) % 7500n));
+    bos[i] = Number(9985n + (r2 % 33n));
+    fos[i] = ((i >> 2) % 8 === 0) ? Number(9997n + ((r2 >> 10n) % 9n)) : 10000;
+    sfos[i] = Number(9970n + ((r2 >> 18n) % 40n));
+    sps[i] = ((r2 >> 30n) % 512n === 0n) ? 18400 : Number(10000n + ((r2 >> 36n) % 300n));
+  }
+
+  const eq = [1000000, 1000000, 1000000, 1000000];
+  const wt = [0, 0, 0, 0];
+  let h = 0xcbf29ce484222325n;
+  const chunkSteps = Math.max(1, Math.min(250, nSteps));
+  const chunkNs = [];
+  const nowNs = () => (typeof process !== "undefined" && process.hrtime && process.hrtime.bigint)
+    ? process.hrtime.bigint()
+    : BigInt(Math.round(performance.now() * 1e6));
+
+  const tAll0 = nowNs();
+  let offset = 0;
+  while (offset < nSteps) {
+    const end = Math.min(nSteps, offset + chunkSteps);
+    const t0 = nowNs();
+    for (let idx = offset; idx < end; idx++) {
+      const base = idx * 4;
+      for (let lane = 0; lane < 4; lane++) {
+        const k = base + lane;
+        const [stN, out] = stepArbBar(
+          acfg,
+          { equity: eq[lane], weight_bps: wt[lane], perp_margin_bps: 5000 },
+          {
+            expected_edge_bps: edges[k], z_sigma_bps: zsigs[k],
+            spot_maker_bps: smks[k], spot_taker_bps: stks[k],
+            perp_maker_bps: pmks[k], perp_taker_bps: ptks[k],
+            urgency_bps: urgs[k], basis_pnl_offset_bps: bos[k],
+            funding_event_offset_bps: fos[k], signal_fund_offset_bps: sfos[k],
+            price_spike_mult_bps: sps[k],
+          },
+        );
+        eq[lane] = stN.equity;
+        wt[lane] = stN.weight_bps;
+        const mix = (
+          BigInt(out.equity_after)
+          + ((BigInt(out.weight_after_bps) << 1n) & MASK64)
+          + ((BigInt(out.turnover) << 17n) & MASK64)
+          + ((BigInt(out.fee_units) << 33n) & MASK64)
+          + ((BigInt(out.dual_exec_cost_bps) << 49n) & MASK64)
+          + BigInt(out.margin_safe)
+        ) & MASK64;
+        h = ((h ^ mix) * 0x100000001b3n) & MASK64;
+      }
+    }
+    const dt = Number(nowNs() - t0);
+    chunkNs.push(dt / ((end - offset) * 4));
+    offset = end;
+  }
+  const totalNs = Number(nowNs() - tAll0);
+  chunkNs.sort((a, b) => a - b);
+  const m = chunkNs.length;
+  return {
+    id: "nodejs_v8_bigint",
+    label: "Node.js v26 V8 BigInt Mirror",
+    ticks: nTicks,
+    total_ns: totalNs,
+    m_ticks_per_sec: Number((nTicks / (totalNs / 1000.0)).toFixed(4)),
+    mean_ns_per_tick: Number((totalNs / nTicks).toFixed(2)),
+    p50_ns: Number(chunkNs[Math.floor(m / 2)].toFixed(2)),
+    p99_ns: Number(chunkNs[Math.floor((m * 99) / 100)].toFixed(2)),
+    p999_ns: Number(chunkNs[Math.floor((m * 999) / 1000)].toFixed(2)),
+    checksum: h.toString(16).padStart(16, "0"),
+  };
+}
+
+export function simulateDualArbLab({
+  notionalUsd = 25000,
+  basisBps = 18,
+  funding8hBps = 2.0,
+  spotMakerBps = 2,
+  spotTakerBps = 10,
+  perpMakerBps = 2,
+  perpTakerBps = 5,
+  vpinBps = 3000,
+  safetyBps = 4,
+  zSigmaBps = 6,
+  spikePct = 80,
+}) {
+  const advSel = adverseSelectionBps(8, vpinBps);
+  const effSpotMk = makerExpectedFrictionBps(spotMakerBps, Math.floor(advSel / 2), 2);
+  const effPerpMk = makerExpectedFrictionBps(perpMakerBps, Math.floor(advSel / 3), 1);
+  const effSpotTk = takerFrictionBps(spotTakerBps, 2, 2);
+  const effPerpTk = takerFrictionBps(perpTakerBps, 1, 1);
+
+  const makerEntryThresh = ouEntryThresholdBps(effSpotMk, effPerpMk, safetyBps, zSigmaBps);
+  const takerEntryThresh = ouEntryThresholdBps(effSpotTk, effPerpTk, safetyBps, zSigmaBps);
+  const expectedEdge = Math.max(0, Math.round(basisBps + funding8hBps * 4.0));
+  const makerAdmitted = ouShouldEnter(expectedEdge, makerEntryThresh, 10000 + Math.round(funding8hBps), 9995);
+  const takerAdmitted = ouShouldEnter(expectedEdge, takerEntryThresh, 10000 + Math.round(funding8hBps), 9995);
+
+  const halfCap = Math.round(notionalUsd * 0.5);
+  const pmBps = 10000 + Math.round(spikePct * 100);
+  const eqAfter = perpEquityAfterSpike(halfCap, halfCap, pmBps);
+  const reqAfter = perpMaintMarginReq(halfCap, pmBps, 500);
+
+  return {
+    expectedEdgeBps: expectedEdge,
+    makerDualOneWayBps: effSpotMk + effPerpMk,
+    takerDualOneWayBps: effSpotTk + effPerpTk,
+    makerEntryThreshBps: makerEntryThresh,
+    takerEntryThreshBps: takerEntryThresh,
+    makerAdmitted,
+    takerAdmitted,
+    glftSavingsRoundtripBps: 2 * ((effSpotTk + effPerpTk) - (effSpotMk + effPerpMk)),
+    perpEqAfterSpikeUsd: eqAfter,
+    perpMaintReqUsd: reqAfter,
+    solventAfterSpike: eqAfter > reqAfter,
+  };
+}

@@ -1,61 +1,76 @@
-"""Shared test fixtures: deterministic synthetic 1-minute klines.
-
-The generator alternates *trending* and *choppy* regimes (unlike v1's uniform
-random walk) so the regime gates and the trend filter have something real to
-switch on. Taker-buy share leans with bar direction, mimicking real order
-flow. Deterministic seed => reproducible tests.
-"""
+"""Deterministic synthetic market fixtures for offline pytest suites."""
 
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 import pytest
 
 
-def make_1m_klines(n: int = 12000, seed: int = 7) -> pd.DataFrame:
+def make_synthetic_bars(n: int = 900, seed: int = 42, drift_scale: float = 0.0012) -> dict[str, np.ndarray]:
+    """Generate deterministic multi-regime OHLCV + taker_buy + funding + basis arrays."""
     rng = np.random.default_rng(seed)
-    steps = rng.normal(0.0, 0.004, n)
-    # Regime blocks of ~1500 minutes: trend up / chop / trend down / chop.
-    block = 1500
-    for bi, start in enumerate(range(0, n, block)):
-        regime = bi % 4
-        end = min(n, start + block)
-        if regime == 0:
-            steps[start:end] += 0.0012          # uptrend
-        elif regime == 2:
-            steps[start:end] -= 0.0010          # downtrend
+    ts = np.arange(n, dtype=np.int64) * 3_600_000 + 1_740_000_000_000
+    close = np.empty(n, dtype=np.float64)
+    open_ = np.empty(n, dtype=np.float64)
+    high = np.empty(n, dtype=np.float64)
+    low = np.empty(n, dtype=np.float64)
+    volume = np.empty(n, dtype=np.float64)
+    taker_buy = np.empty(n, dtype=np.float64)
+    funding = np.empty(n, dtype=np.float64)
+    basis = np.empty(n, dtype=np.float64)
+
+    px = 4.0
+    for i in range(n):
+        block = (i // 120) % 3
+        if block == 0:
+            mu, sig, buy_bias, fr = drift_scale, 0.009, 0.56, 0.0001
+        elif block == 1:
+            mu, sig, buy_bias, fr = 0.0, 0.011, 0.50, 0.0003
         else:
-            steps[start:end] *= 0.4             # chop: damped noise
-    price = 3.0 * np.exp(np.cumsum(steps))
+            mu, sig, buy_bias, fr = -drift_scale * 0.7, 0.012, 0.44, -0.0001
+        r = mu + sig * rng.standard_normal()
+        o = px
+        c = max(0.1, o * np.exp(r))
+        span = abs(c - o) + abs(rng.standard_normal()) * sig * o * 0.6
+        h = max(o, c) + span * 0.5
+        lo = max(0.05, min(o, c) - span * 0.5)
+        vol = float(200_000.0 * np.exp(0.35 * rng.standard_normal()))
+        br = float(np.clip(buy_bias + 0.08 * rng.standard_normal(), 0.1, 0.9))
 
-    close = price
-    open_ = np.concatenate([[price[0]], price[:-1]])
-    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.001, n)))
-    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.001, n)))
-    volume = rng.lognormal(9, 0.5, n)
+        open_[i] = o
+        high[i] = h
+        low[i] = lo
+        close[i] = c
+        volume[i] = vol
+        taker_buy[i] = vol * br
+        funding[i] = fr + 0.00005 * rng.standard_normal()
+        basis[i] = fr * 10_000.0 * 1.5 + rng.standard_normal() * 1.5
+        px = c
 
-    up = (close > open_).astype(float)
-    buy_share = np.clip(0.45 + 0.15 * up + rng.normal(0, 0.05, n), 0.05, 0.95)
-    taker_buy_base = volume * buy_share
-
-    open_time = pd.date_range("2026-01-01", periods=n, freq="1min")
-    return pd.DataFrame(
-        {
-            "open_time": open_time,
-            "open": open_,
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": volume,
-            "quote_volume": volume * close,
-            "trades": rng.integers(20, 500, n),
-            "taker_buy_base": taker_buy_base,
-            "taker_buy_quote": taker_buy_base * close,
-        }
-    )
+    return {
+        "timestamp": ts,
+        "open": open_,
+        "high": high,
+        "low": low,
+        "close": close,
+        "volume": volume,
+        "taker_buy_volume": taker_buy,
+        "funding_rate": funding,
+        "basis_bps": basis,
+    }
 
 
 @pytest.fixture
-def klines_1m():
-    return make_1m_klines()
+def synth_pair():
+    btc = make_synthetic_bars(n=850, seed=101, drift_scale=0.0008)
+    near = make_synthetic_bars(n=850, seed=202, drift_scale=0.0014)
+    # Correlate NEAR partially with BTC
+    btc_ret = np.diff(np.log(btc["close"]), prepend=np.log(btc["close"][0]))
+    near_ret = np.diff(np.log(near["close"]), prepend=np.log(near["close"][0]))
+    blended = 0.55 * btc_ret + 0.75 * near_ret
+    near["close"] = 4.0 * np.exp(np.cumsum(blended))
+    near["open"] = np.roll(near["close"], 1)
+    near["open"][0] = 4.0
+    near["high"] = np.maximum(near["open"], near["close"]) * 1.005
+    near["low"] = np.minimum(near["open"], near["close"]) * 0.995
+    return near, btc

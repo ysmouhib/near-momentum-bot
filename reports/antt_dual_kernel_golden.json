@@ -1,0 +1,441 @@
+{
+  "check": {
+    "ok": true,
+    "returncode": 0,
+    "elapsed_ms": 2680.9,
+    "holes": 0,
+    "axioms": 0,
+    "theorem_count": 54,
+    "theorems": [
+      {
+        "module": "Accounting",
+        "name": "trace_causal_prefix",
+        "line": "97",
+        "statement": "(ocfg : OverlayCfg) (ecfg : ExecCfg) (st : SimState) (xs ys : List SimBar) \u2192 take (length xs) (run_trace ocfg ecfg st (xs ++ ys)) \u2261 run_trace ocfg ecfg st xs"
+      },
+      {
+        "module": "Accounting",
+        "name": "higher_cost_never_helps_bar",
+        "line": "106",
+        "statement": "(eq w_next turn c1 c2 ret_off fund_off : \u2115) \u2192 c1 \u2264 c2 \u2192 apply_bar_mtm eq w_next turn c2 ret_off fund_off \u2264 apply_bar_mtm eq w_next turn c1 ret_off fund_off"
+      },
+      {
+        "module": "BasisOu",
+        "name": "ou_entry_clears_dual_roundtrip_friction",
+        "line": "55",
+        "statement": "(edge sc pc saf z_sig fund min_f : \u2115) \u2192 ou_should_enter edge (ou_entry_threshold_bps sc pc saf z_sig) fund min_f \u2261 true \u2192 dual_roundtrip_cost_bps sc pc saf \u2264 edge"
+      },
+      {
+        "module": "BasisOu",
+        "name": "ou_hysteresis_strict_gap",
+        "line": "61",
+        "statement": "(entry hyst : \u2115) \u2192 0 < hyst \u2192 hyst \u2264 entry \u2192 ou_exit_threshold_bps entry hyst < entry"
+      },
+      {
+        "module": "BasisOu",
+        "name": "ou_no_simultaneous_enter_and_exit",
+        "line": "69",
+        "statement": "(edge entry hyst fund min_f unwind_f : \u2115) \u2192 0 < hyst \u2192 hyst \u2264 entry \u2192 unwind_f < min_f \u2192 ou_should_enter edge entry fund min_f \u2261 true \u2192 ou_should_exit edge (ou_exit_threshold_bps entry hyst) fund unwind_f \u2261 false"
+      },
+      {
+        "module": "BasisOu",
+        "name": "hostile_funding_blocks_ou_entry",
+        "line": "77",
+        "statement": "(edge entry fund min_f : \u2115) \u2192 fund < min_f \u2192 ou_should_enter edge entry fund min_f \u2261 false"
+      },
+      {
+        "module": "BasisOu",
+        "name": "ou_target_bounded_by_max",
+        "line": "83",
+        "statement": "(cur_w max_w edge entry_t exit_t fund min_f unw_f : \u2115) \u2192 ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_f unw_f \u2264 max_w"
+      },
+      {
+        "module": "BasisOu",
+        "name": "ou_exit_forces_flat",
+        "line": "88",
+        "statement": "(cur_w max_w edge entry_t exit_t fund min_f unw_f : \u2115) \u2192 ou_should_exit edge exit_t fund unw_f \u2261 true \u2192 ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_f unw_f \u2261 0"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "concurrent_pair_spot_commutes",
+        "line": "54",
+        "statement": "(a b : Fill) \u2192 batch_spot_lots (cons a (cons b empty)) \u2261 batch_spot_lots (cons b (cons a empty))"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "concurrent_pair_perp_commutes",
+        "line": "59",
+        "statement": "(a b : Fill) \u2192 batch_perp_lots (cons a (cons b empty)) \u2261 batch_perp_lots (cons b (cons a empty))"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "concurrent_pair_fee_commutes",
+        "line": "64",
+        "statement": "(a b : Fill) \u2192 batch_fee_units (cons a (cons b empty)) \u2261 batch_fee_units (cons b (cons a empty))"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "swap_tail_preserves_spot",
+        "line": "69",
+        "statement": "(a b : Fill) (rest : FillBatch) \u2192 batch_spot_lots (cons a (cons b rest)) \u2261 batch_spot_lots (cons b (cons a rest))"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "matched_fill_pair_balanced",
+        "line": "74",
+        "statement": "(q f1 f2 : \u2115) \u2192 batch_spot_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty)) \u2261 batch_perp_lots (cons (mk_perp q f2) (cons (mk_spot q f1) empty))"
+      },
+      {
+        "module": "CubicalFills",
+        "name": "matched_fill_same_batch_balanced",
+        "line": "82",
+        "statement": "(q f1 f2 : \u2115) \u2192 batch_spot_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty)) \u2261 batch_perp_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty))"
+      },
+      {
+        "module": "DeltaNeutral",
+        "name": "exact_hedge_cancels_price_shock_up",
+        "line": "28",
+        "statement": "(reserve q s0 b0 s1 b1 : \u2115) \u2192 s0 \u2264 s1 \u2192 b1 \u2264 b0 \u2192 (s1 + b1) * q \u2264 reserve \u2192 dual_leg_wealth reserve q q s0 b0 s1 b1 \u2261 reserve + (b0 - b1) * q"
+      },
+      {
+        "module": "DeltaNeutral",
+        "name": "exact_hedge_cancels_price_shock_down",
+        "line": "40",
+        "statement": "(reserve q s0 b0 s1 b1 : \u2115) \u2192 s1 \u2264 s0 \u2192 b1 \u2264 b0 \u2192 s0 * q \u2264 reserve \u2192 (s1 + b1) * q \u2264 reserve \u2192 dual_leg_wealth reserve q q s0 b0 s1 b1 \u2261 reserve + (b0 - b1) * q"
+      },
+      {
+        "module": "DeltaNeutral",
+        "name": "price_shock_invariance",
+        "line": "52",
+        "statement": "(reserve q s0 b0 s1 s2 b1 : \u2115) \u2192 b1 \u2264 b0 \u2192 s0 * q \u2264 reserve \u2192 (s1 + b1) * q \u2264 reserve \u2192 (s2 + b1) * q \u2264 reserve \u2192 dual_leg_wealth reserve q q s0 b0 s1 b1 \u2261 dual_leg_wealth reserve q q s0 b0 s2 b1"
+      },
+      {
+        "module": "DeltaNeutral",
+        "name": "unhedged_exposure_bounded_rally",
+        "line": "64",
+        "statement": "(reserve q_spot q_perp s0 ds b delta_max : \u2115) \u2192 q_perp \u2264 q_spot \u2192 abs_diff q_spot q_perp \u2264 delta_max \u2192 s0 * q_spot \u2264 reserve \u2192 (s0 + ds + b) * q_perp \u2264 reserve \u2192 dual_leg_wealth reserve q_spot q_perp s0 b (s0 + ds) b \u2264 reserve + ds * delta_max"
+      },
+      {
+        "module": "DeltaNeutral",
+        "name": "repair_trade_restores_zero_delta",
+        "line": "79",
+        "statement": "(q : \u2115) \u2192 abs_diff q q \u2261 0"
+      },
+      {
+        "module": "Execution",
+        "name": "mul_div_le_self",
+        "line": "35",
+        "statement": "(d r : \u2115) \u2192 r \u2264 BPS_SCALE \u2192 (d * r) / BPS_SCALE \u2264 d"
+      },
+      {
+        "module": "Execution",
+        "name": "gp_next_bounded",
+        "line": "44",
+        "statement": "(w_cur w_aim band rate max_w : \u2115) \u2192 gp_next_weight_bps w_cur w_aim band rate max_w \u2264 max_w"
+      },
+      {
+        "module": "Execution",
+        "name": "gp_zero_churn_in_band",
+        "line": "56",
+        "statement": "(w_cur w_aim band rate max_w : \u2115) \u2192 w_cur \u2264 max_w \u2192 w_aim \u2264 max_w \u2192 turnover_bps w_cur w_aim \u2264 band \u2192 gp_next_weight_bps w_cur w_aim band rate max_w \u2261 w_cur"
+      },
+      {
+        "module": "Execution",
+        "name": "gp_zero_turnover_in_band",
+        "line": "62",
+        "statement": "(w_cur w_aim band rate max_w : \u2115) \u2192 w_cur \u2264 max_w \u2192 w_aim \u2264 max_w \u2192 turnover_bps w_cur w_aim \u2264 band \u2192 turnover_bps w_cur (gp_next_weight_bps w_cur w_aim band rate max_w) \u2261 0"
+      },
+      {
+        "module": "Execution",
+        "name": "gp_monotone_up_no_overshoot",
+        "line": "68",
+        "statement": "(w_cur w_aim band rate max_w : \u2115) \u2192 w_cur \u2264 max_w \u2192 w_aim \u2264 max_w \u2192 w_cur + band < w_aim \u2192 (w_cur \u2264 gp_next_weight_bps w_cur w_aim band rate max_w) \u00d7 (gp_next_weight_bps w_cur w_aim band rate max_w \u2264 w_aim)"
+      },
+      {
+        "module": "Execution",
+        "name": "gp_monotone_down_no_undershoot",
+        "line": "78",
+        "statement": "(w_cur w_aim band rate max_w : \u2115) \u2192 w_cur \u2264 max_w \u2192 w_aim \u2264 max_w \u2192 w_aim + band < w_cur \u2192 (w_aim \u2264 gp_next_weight_bps w_cur w_aim band rate max_w) \u00d7 (gp_next_weight_bps w_cur w_aim band rate max_w \u2264 w_cur)"
+      },
+      {
+        "module": "Execution",
+        "name": "round_qty_floor_spec",
+        "line": "90",
+        "statement": "(qty step : \u2115) \u2192 0 < step \u2192 (round_qty_floor qty step % step \u2261 0) \u00d7 (round_qty_floor qty step \u2264 qty) \u00d7 (qty < round_qty_floor qty step + step)"
+      },
+      {
+        "module": "Fees",
+        "name": "taker_monotone_fee",
+        "line": "68",
+        "statement": "(f1 f2 s imp : \u2115) \u2192 f1 \u2264 f2 \u2192 taker_friction_bps f1 s imp \u2264 taker_friction_bps f2 s imp"
+      },
+      {
+        "module": "Fees",
+        "name": "taker_monotone_spread",
+        "line": "73",
+        "statement": "(f s1 s2 imp : \u2115) \u2192 s1 \u2264 s2 \u2192 taker_friction_bps f s1 imp \u2264 taker_friction_bps f s2 imp"
+      },
+      {
+        "module": "Fees",
+        "name": "taker_monotone_impact",
+        "line": "78",
+        "statement": "(f s i1 i2 : \u2115) \u2192 i1 \u2264 i2 \u2192 taker_friction_bps f s i1 \u2264 taker_friction_bps f s i2"
+      },
+      {
+        "module": "Fees",
+        "name": "maker_monotone_adverse",
+        "line": "83",
+        "statement": "(mf a1 a2 mp : \u2115) \u2192 a1 \u2264 a2 \u2192 maker_expected_friction_bps mf a1 mp \u2264 maker_expected_friction_bps mf a2 mp"
+      },
+      {
+        "module": "Fees",
+        "name": "select_never_worse_than_taker",
+        "line": "88",
+        "statement": "(u umax mk tk : \u2115) \u2192 select_exec_cost_bps u umax mk tk \u2264 tk"
+      },
+      {
+        "module": "Fees",
+        "name": "select_optimal_when_passive_allowed",
+        "line": "94",
+        "statement": "(u umax mk tk : \u2115) \u2192 u \u2264 umax \u2192 (select_exec_cost_bps u umax mk tk \u2264 mk) \u00d7 (select_exec_cost_bps u umax mk tk \u2264 tk)"
+      },
+      {
+        "module": "Fees",
+        "name": "urgent_forces_taker",
+        "line": "99",
+        "statement": "(u umax mk tk : \u2115) \u2192 umax < u \u2192 (choose_exec_mode u umax mk tk \u2261 1) \u00d7 (select_exec_cost_bps u umax mk tk \u2261 tk)"
+      },
+      {
+        "module": "Fees",
+        "name": "zero_turnover_zero_cost",
+        "line": "104",
+        "statement": "(eq fr : \u2115) \u2192 trade_cost_units eq 0 fr \u2261 0"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_quotes_never_cross",
+        "line": "52",
+        "statement": "(res_px bh vol vpin vc : \u2115) \u2192 0 < bh \u2192 glft_half_spread_ticks bh vol vpin vc \u2264 res_px \u2192 glft_bid_px res_px (glft_half_spread_ticks bh vol vpin vc) < glft_ask_px res_px (glft_half_spread_ticks bh vol vpin vc)"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_vpin_widens_half_spread",
+        "line": "60",
+        "statement": "(bh vol v1 v2 vc : \u2115) \u2192 v1 \u2264 v2 \u2192 glft_half_spread_ticks bh vol v1 vc \u2264 glft_half_spread_ticks bh vol v2 vc"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_vol_widens_half_spread",
+        "line": "68",
+        "statement": "(bh vol1 vol2 vpin vc : \u2115) \u2192 vol1 \u2264 vol2 \u2192 glft_half_spread_ticks bh vol1 vpin vc \u2264 glft_half_spread_ticks bh vol2 vpin vc"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_reservation_monotone_long_inv",
+        "line": "76",
+        "statement": "(mid inv1 inv2 g : \u2115) \u2192 INV_ZERO \u2264 inv1 \u2192 inv1 \u2264 inv2 \u2192 glft_reservation_px mid inv2 g \u2264 glft_reservation_px mid inv1 g"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_reservation_monotone_short_inv",
+        "line": "86",
+        "statement": "(mid inv1 inv2 g : \u2115) \u2192 inv1 \u2264 inv2 \u2192 inv2 \u2264 INV_ZERO \u2192 glft_reservation_px mid inv2 g \u2264 glft_reservation_px mid inv1 g"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_max_inventory_zeros_bid",
+        "line": "95",
+        "statement": "(lots inv max_inv : \u2115) \u2192 max_inv \u2264 inv \u2192 glft_bid_lots lots inv max_inv \u2261 0"
+      },
+      {
+        "module": "GlftQuotes",
+        "name": "glft_min_inventory_zeros_ask",
+        "line": "100",
+        "statement": "(lots inv min_inv : \u2115) \u2192 inv \u2264 min_inv \u2192 glft_ask_lots lots inv min_inv \u2261 0"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "collateral_transfer_conserves_equity",
+        "line": "113",
+        "statement": "(spot_usd perp_usd xfer : \u2115) \u2192 let r = rebalance_spot_to_perp spot_usd perp_usd xfer in r.0 + r.1 \u2261 spot_usd + perp_usd"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "short_perp_solvent_under_90pct_spike",
+        "line": "122",
+        "statement": "(perp_margin short_notional pm mmr : \u2115) \u2192 short_notional \u2264 perp_margin \u2192 BPS_SCALE \u2264 pm \u2192 pm \u2264 19000 \u2192 mmr \u2264 500 \u2192 perp_maint_margin_req short_notional pm mmr \u2264 perp_equity_after_spike perp_margin short_notional pm"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "short_perp_strict_surplus_under_90pct_spike",
+        "line": "138",
+        "statement": "(perp_margin short_notional pm mmr : \u2115) \u2192 200 \u2264 perp_margin \u2192 short_notional \u2264 perp_margin \u2192 BPS_SCALE \u2264 pm \u2192 pm \u2264 19000 \u2192 mmr \u2264 500 \u2192 perp_maint_margin_req short_notional pm mmr < perp_equity_after_spike perp_margin short_notional pm"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "lower_notional_lowers_maint_margin",
+        "line": "155",
+        "statement": "(n1 n2 pm mmr : \u2115) \u2192 n1 \u2264 n2 \u2192 perp_maint_margin_req n1 pm mmr \u2264 perp_maint_margin_req n2 pm mmr"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "arb_step_weight_bounded",
+        "line": "161",
+        "statement": "(cfg : ArbCfg) (st : ArbState) (bar : ArbBar) \u2192 (step_arb_bar cfg st bar).1.weight_after_bps \u2264 cfg.max_weight_bps"
+      },
+      {
+        "module": "MarginSafety",
+        "name": "arb_trace_causal_prefix",
+        "line": "174",
+        "statement": "(cfg : ArbCfg) (st : ArbState) (xs ys : List ArbBar) \u2192 take (length xs) (run_arb_trace cfg st (xs ++ ys)) \u2261 run_arb_trace cfg st xs"
+      },
+      {
+        "module": "Overlay",
+        "name": "disarmed_blocks_entry",
+        "line": "149",
+        "statement": "(st : OverlaySt) (ab : Bool) \u2192 st.mode \u2261 Disarmed \u2192 can_enter st ab \u2261 false"
+      },
+      {
+        "module": "Overlay",
+        "name": "stopped_blocks_entry",
+        "line": "154",
+        "statement": "(st : OverlaySt) (ab : Bool) \u2192 st.mode \u2261 Stopped \u2192 can_enter st ab \u2261 false"
+      },
+      {
+        "module": "Overlay",
+        "name": "stopped_forces_flatten",
+        "line": "159",
+        "statement": "(st : OverlaySt) \u2192 st.mode \u2261 Stopped \u2192 should_flatten st \u2261 true"
+      },
+      {
+        "module": "Overlay",
+        "name": "stopped_persists_under_evaluate",
+        "line": "165",
+        "statement": "(st : OverlaySt) (cfg : OverlayCfg) (eq day : \u2115) \u2192 st.mode \u2261 Stopped \u2192 (overlay_evaluate st cfg eq day).mode \u2261 Stopped"
+      },
+      {
+        "module": "Overlay",
+        "name": "rearm_from_stopped_sticks",
+        "line": "172",
+        "statement": "(st : OverlaySt) (cfg : OverlayCfg) (eq day : \u2115) \u2192 st.mode \u2261 Stopped \u2192 0 < eq \u2192 cfg.full_stop_keep_bps < BPS_SCALE \u2192 (overlay_evaluate (overlay_arm st cfg) cfg eq day).mode \u2261 Armed"
+      },
+      {
+        "module": "Overlay",
+        "name": "half_tier_hysteresis_stable",
+        "line": "179",
+        "statement": "(st : OverlaySt) (cfg : OverlayCfg) (eq day : \u2115) \u2192 st.mode \u2261 Armed \u2192 st.has_rearm_peak \u2261 false \u2192 eq \u2264 st.hwm \u2192 0 < st.hwm \u2192 st.hwm * cfg.full_stop_keep_bps < eq * BPS_SCALE \u2192 st.hwm * cfg.half_on_keep_bps < eq * BPS_SCALE \u2192 eq * BPS_SCALE \u2264 st.hwm * cfg.half_clear_keep_bps \u2192 (overlay_evaluate st cfg eq day).half_tier \u2261 st.half_tier"
+      },
+      {
+        "module": "Overlay",
+        "name": "size_mult_bounded",
+        "line": "192",
+        "statement": "(st : OverlaySt) (cfg : OverlayCfg) \u2192 size_mult_bps st cfg \u2264 BPS_SCALE"
+      }
+    ],
+    "stdout": "",
+    "stderr": "src/Fees.antt: 18 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Execution.antt: 10 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Overlay.antt: 19 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Accounting.antt: 9 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/BasisOu.antt: 12 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/CubicalFills.antt: 13 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/DeltaNeutral.antt: 7 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/GlftQuotes.antt: 14 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/MarginSafety.antt: 15 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/ParityVectors.antt: 30 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `near_rattle_specs`: 11 module(s), 147 declaration(s) admitted, 0 not, with 47 module(s) of its dependencies (47 elaborated); native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 710 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 11 module(s), 147 declaration(s) admitted, 0 not, in 2.40 s"
+  },
+  "dual_kernel": {
+    "ok": true,
+    "returncode": 0,
+    "kernels": [
+      "new (fast)",
+      "proved (Aeneas/Lean-verified)"
+    ],
+    "oantt_modules": 112,
+    "cold_check_ms": 2433,
+    "warm_check_ms": 113,
+    "core_new_ms": 354,
+    "core_proved_ms": 474,
+    "core_both_ms": 754,
+    "hashes": [],
+    "dual_core_excerpt": "kernel: new\n\"/tmp/tmp.evg1WZHxmT\": 58 modules checked; not checked: 0 files with statements alone, 0 second files with the same items; not read: 1 other file, the folder \"/tmp/tmp.evg1WZHxmT/records\"\nkernel: proved\n\"/tmp/tmp.evg1WZHxmT\": 58 modules checked; not checked: 0 files with statements alone, 0 second files with the same items; not read: 1 other file, the folder \"/tmp/tmp.evg1WZHxmT/records\"\nchecked: 5740 items\nnative extensions enabled: nat; items that took an answer from native code: 1018\n\n-- content hash of \"std.Nat.\u2115\": cc12f6ee7008c01fe4ccb338ad21cb3fc4f88976330f3676dd2ffb83ac99e19f\n-- content hash of \"near_rattle_specs.CubicalFills.Fill\": 52eb73556a2935fafed1e6275544788a2bde8601dc53f751f9d9f6205569d95d\n-- content hash of \"near_rattle_specs.CubicalFills.FillBatch\": c300f96cc8f16e5d7d7214307cb32eed698e914baa131334fc6845765c0f0c9b\n-- content hash of \"near_rattle_specs.CubicalFills.@{batch_spot_lots}\": d3e78e1108bd4ffd5966c1559314857434a41aab001d52f0c38ddc935136594b 2186497a570347aec47b00165cfc89e4a0c1524eba33de61d4a75c93bf51b911\n-- content hash of \"std.Nat.@{add_left_comm}\": d3e78e1108bd4ffd5966c1559314857434a41aab001d52f0c38ddc935136594b 2186497a570347aec47b00165cfc89e4a0c1524eba33de61d4a75c93bf51b911\n-- content hash of \"std.Nat.\u25cc+\u25cc\": 4ab53a26a4283e7e49e2189ca07b2c9353067fbd60b917fbc6f0932fad101084 8b6ea62d6fd7eaae4b2ef316b908a5f1531912fdc5d0761de6646ebc412d6e37\n-- content hash of \"std.Path.\u25cc\u2261\u25cc\": bff6d27617f982b73b7d2f48375e18977d623f88249428b514c0e6f0675920db 224c9cfd24db926b8dd0c36dcddb8b0351fde308e1536ddfa8d3f3ca655b3344\n-- content hash of \"std.Path.ap\": 4249a6883e858dd1f83231e8103f59b9a180f1a85468f3395bbf1822422c8664 057ae37cfb5a665259ddc40bf10ef96f5bc327838c70bcd2dda6580b282b25b1\n-- content hash of \"std.Path.refl\": f7242c335887295d6ecca8e5fd221524ab685fe243f608bcd1766f0a988708d8 0b97df4c83fbc5eb82c419e6791b4b2b3e10e56f4b34e08e1d12ba859d24b8ca\n-- content hash of \"std.Nat.add_assoc\": c5182b007cea897df1a01a4f36ead6626c91c42abe1b55d7facd9387e24e31e2 ef5ebc2e9bdff81aa5c8edc42d4427a17b056edbedc4a921aa89023159bdeee8\n-- content hash of \"std.Nat.suc-add\": 5ff06cbe621dbca64bb4060fb02a05ab928e48e2ed822e21102ea786a6ecaf62 e308a1264e23464819aec738782cab540f5ea675b69f41ba0727a9e284f4e09e\n-- content hash of \"std.Nat.zero-add\": 2b768d09a5fbc394e8cfa7e0633326e30d4e162a5b56edafa0c94e95b22e48a2 6f0686d3456dd98dbb610fcc21b06506ff099fa11e60a9853b2b15eb49dc612e\n-- content hash of \"std.Path.sym\": 30f11f62b5bf770ca25b82f48c64e69d232c097ba531ccd69b117420ac55cd09 131a06daa075ca58fe13e9ebd295563903fcb0b53e8259d659a15a10a713188e\n-- content hash of \"std.Path.\u25cc\u2219\u25cc\": d40355728b0b0dad0cc7b204c2555eb25ee23d111b39c3693bae36dd949e2320 5f932c025001ad61a70ab77af0503dff65c720128a44109c8f2684040e762bd8\n-- content hash of \"std.Nat.add_comm\": b0263b9a8a80d82bf42c688f4c532d7b04dbd7f89a665d75759d528f01648833 bef3c59e93be360790d4400fdb502dbe8aaf6bfb822e7ee93ecfbf0df8170f88\n-- content hash of \"std.Nat.add_left_comm.@unfolding\": 6de9b93d4f971ce8d8835350bbc1faa44083d6bbc90b509724f00ba4c2cc33a1 4976d2062791913a1bf0f81c8a7779e64e05d0af7fb336073b7037a24423d3e9\n-- content hash of \"std.Nat.add_left_comm\": a82e865a0ce005a4d7565e0ee6e8c8d45052e4a5f994797e179a459af93c31a5 f6c75d6300128fad198df4178fe986f870be29e9b654d7513a72cfde1ed8b8eb\n-- content hash of \"near_rattle_specs.CubicalFills.batch_spot_lots.@unfolding\": 90c4cf4a4baf3107e6b3d3c2b2d66d66066a519be4d56f6240920919fb304754 d37df881cd47d224ff08b05068ae063b7b0b930b26707d8ef28cc6862ed23fd3\n-- content hash of \"near_rattle_specs.CubicalFills.batch_spot_lots\": f7febe98a3cce61103a0f2ffba8e9ef66cbd60dd9e9af7abe45038ccf911fc71 f6c75d6300128fad198df4178fe986f870be29e9b654d7513a72cfde1ed8b8eb\n-- content hash of the statement of \"near_rattle_specs.CubicalFills.concurrent_pair_spot_commutes\": baf6e901dd62cec7f73701d8d39618bc944c13e8329edf8facf7ae28f490d9c7; 0 level parameters\n-- it rests on 21 other items; items that took an answer from native code: 0; axioms: none\n\n-- built in\n-- content hash of \"Prim.Native.Nat.\u2115\": 3d6b53",
+    "stderr": "src/Fees.antt: 18 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Execution.antt: 10 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Overlay.antt: 19 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Accounting.antt: 9 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/BasisOu.antt: 12 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/CubicalFills.antt: 13 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/DeltaNeutral.antt: 7 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/GlftQuotes.antt: 14 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/MarginSafety.antt: 15 declaration(s) admitted, 0 rejected, 0 with holes\nsrc/ParityVectors.antt: 30 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `near_rattle_specs`: 11 module(s), 147 declaration(s) admitted, 0 not, with 47 module(s) of its dependencies (47 elaborated); native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 710 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 11 module(s), 147 declaration(s) admitted, 0 not, in 2.39 s\nsrc/Fees.antt: 18 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 34 kernel item(s) were not checked again)\nsrc/Execution.antt: 10 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 24 kernel item(s) were not checked again)\nsrc/Overlay.antt: 19 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 61 kernel item(s) were not checked again)\nsrc/Accounting.antt: 9 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 38 kernel item(s) were not checked again)\nsrc/BasisOu.antt: 12 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 24 kernel item(s) were not checked again)\nsrc/CubicalFills.antt: 13 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 37 kernel item(s) were not checked again)\nsrc/DeltaNeutral.antt: 7 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 17 kernel item(s) were not checked again)\nsrc/GlftQuotes.antt: 14 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 28 kernel item(s) were not checked again)\nsrc/Lib.antt: 0 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 0 kernel item(s) were not checked again)\nsrc/MarginSafety.antt: 15 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 60 kernel item(s) were not checked again)\nsrc/ParityVectors.antt: 30 declaration(s) admitted (unchanged since it was last checked, and nothing that it uses has changed; its cached file was not opened, so its 74 kernel item(s) were not checked again)\nantt-project.json: library `near_rattle_specs`: 11 module(s) (11 unchanged, loaded from the cache (elaboration taken from it)), 147 declaration(s) admitted, 0 not, with 47 module(s) of its dependencies (47 loaded from the cache (elaboration taken from it)); 58 of the unchanged module(s) not opened: this run's kernel saw none of their 5740 item(s) (--no-cache checks everything); native code enabled (nat: \"native-extensions\" in the project file): it answered in none of the checks by which this session admitted an item of this library or of what it reaches; 15 module(s) taken from the cache import an extension's module themselves: the runs that cached them, and those that cached what rests on them, checked with native code enabled\nantt-project.json: 1 library checked together: 11 module(s), 147 declaration(s) admitted, 0 not, in 0.09 s"
+  },
+  "vectors": {
+    "v_impact_1": 5,
+    "v_taker_1": 18,
+    "v_maker_1": 9,
+    "v_sel_passive": 9,
+    "v_sel_urgent": 18,
+    "v_gp_in_band": 4000,
+    "v_gp_up": 4750,
+    "v_gp_down": 5030,
+    "v_lot_round": 1234000,
+    "v_ov_mult_after_rearm": 2500,
+    "v_trace_out": [
+      {
+        "equity_after": 1003358,
+        "weight_after_bps": 3080,
+        "turnover": 3080,
+        "exec_cost_bps": 9,
+        "fee_units": 277
+      },
+      {
+        "equity_after": 1001504,
+        "weight_after_bps": 3080,
+        "turnover": 0,
+        "exec_cost_bps": 9,
+        "fee_units": 0
+      },
+      {
+        "equity_after": 1015867,
+        "weight_after_bps": 5841,
+        "turnover": 2761,
+        "exec_cost_bps": 20,
+        "fee_units": 553
+      },
+      {
+        "equity_after": 1011589,
+        "weight_after_bps": 3344,
+        "turnover": 2497,
+        "exec_cost_bps": 8,
+        "fee_units": 202
+      }
+    ],
+    "v_ou_entry_thresh": 30,
+    "v_ou_target_enter": 4500,
+    "v_ou_target_hold": 3000,
+    "v_glft_res_skewed": 49970,
+    "v_glft_bid_1": 49925,
+    "v_glft_ask_1": 50015,
+    "v_dn_shock_up": 50025000,
+    "v_dn_shock_down": 50025000,
+    "v_margin_eq_80pct_spike": 100000,
+    "v_margin_req_80pct_spike": 45000,
+    "v_arb_trace_out": [
+      {
+        "equity_after": 999968,
+        "weight_after_bps": 3225,
+        "turnover": 3225,
+        "dual_exec_cost_bps": 7,
+        "fee_units": 225,
+        "margin_safe": 1
+      },
+      {
+        "equity_after": 1000386,
+        "weight_after_bps": 3225,
+        "turnover": 0,
+        "dual_exec_cost_bps": 7,
+        "fee_units": 0,
+        "margin_safe": 1
+      },
+      {
+        "equity_after": 999876,
+        "weight_after_bps": 957,
+        "turnover": 2268,
+        "dual_exec_cost_bps": 20,
+        "fee_units": 453,
+        "margin_safe": 1
+      },
+      {
+        "equity_after": 999844,
+        "weight_after_bps": 390,
+        "turnover": 567,
+        "dual_exec_cost_bps": 7,
+        "fee_units": 39,
+        "margin_safe": 0
+      }
+    ]
+  }
+}

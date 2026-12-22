@@ -1,0 +1,91 @@
+-- Ornstein-Uhlenbeck (OU) Optimal Double-Stopping Free-Boundary & Net-Carry Gates.
+-- Formalizes Leung-Li (2015) / Bertram (2010) entry/exit hysteresis boundaries
+-- in fixed-point basis points, guaranteeing every entry clears dual-leg round-trip
+-- Spot + Perp friction and preventing boundary chattering.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.Path use ◌≡◌
+from near_rattle_specs.Fees use min_n
+
+-- Dual-leg round-trip friction floor in bps:
+-- Opening + unwinding BOTH Spot and Perpetual legs plus safety buffer.
+abbrev pub dual_roundtrip_cost_bps : ℕ → ℕ → ℕ → ℕ
+dual_roundtrip_cost_bps spot_cost perp_cost safety_bps =
+  2 * (spot_cost + perp_cost) + safety_bps
+
+-- OU optimal entry threshold = dual round-trip cost + z * sigma_OU.
+abbrev pub ou_entry_threshold_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+ou_entry_threshold_bps spot_cost perp_cost safety_bps z_sigma_bps =
+  dual_roundtrip_cost_bps spot_cost perp_cost safety_bps + z_sigma_bps
+
+-- OU optimal exit threshold = entry_threshold - hysteresis_bps (saturating).
+abbrev pub ou_exit_threshold_bps : ℕ → ℕ → ℕ
+ou_exit_threshold_bps entry_thresh hysteresis_bps =
+  entry_thresh - hysteresis_bps
+
+-- Entry gate: expected OU + funding edge clears entry_thresh AND trailing
+-- funding offset (10000 + funding_bps) meets min_fund_offset.
+abbrev pub ou_should_enter : ℕ → ℕ → ℕ → ℕ → Bool
+ou_should_enter expected_edge_bps entry_thresh fund_offset min_fund_offset =
+  leb entry_thresh expected_edge_bps && leb min_fund_offset fund_offset
+
+-- Exit gate: expected edge fell to/below exit_thresh OR funding turned hostile.
+abbrev pub ou_should_exit : ℕ → ℕ → ℕ → ℕ → Bool
+ou_should_exit expected_edge_bps exit_thresh fund_offset unwind_fund_floor =
+  leb expected_edge_bps exit_thresh || leb fund_offset unwind_fund_floor
+
+-- Target pair weight in bps under OU double-stopping with hysteresis hold zone.
+abbrev pub ou_next_target_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_fund unwind_floor =
+  let cw = min_n cur_w max_w in
+  cond (ou_should_exit edge exit_t fund unwind_floor)
+    0
+    (cond (ou_should_enter edge entry_t fund min_fund) max_w cw)
+
+-- ============================================================================
+-- Machine-Checked OU Double-Stopping Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Positive Net-Carry Gate.
+-- Whenever `ou_should_enter` admits an entry, expected gross edge strictly
+-- clears full dual-leg Spot + Perp round-trip friction plus safety buffer.
+pub ou_entry_clears_dual_roundtrip_friction : (edge sc pc saf z_sig fund min_f : ℕ) →
+  ou_should_enter edge (ou_entry_threshold_bps sc pc saf z_sig) fund min_f ≡ true →
+  dual_roundtrip_cost_bps sc pc saf ≤ edge
+ou_entry_clears_dual_roundtrip_friction edge sc pc saf z_sig fund min_f h = grind h
+
+-- Theorem 2: Strict Hysteresis Gap (No Zero-Width Chattering Boundary).
+pub ou_hysteresis_strict_gap : (entry hyst : ℕ) →
+  0 < hyst → hyst ≤ entry →
+  ou_exit_threshold_bps entry hyst < entry
+ou_hysteresis_strict_gap entry hyst hp hle = omega (hp, hle)
+
+-- Theorem 3: Non-Flapping Mutual Exclusion.
+-- When hysteresis > 0 and funding unwind floor < entry floor, entry and exit
+-- triggers can NEVER fire simultaneously on the same bar.
+pub ou_no_simultaneous_enter_and_exit : (edge entry hyst fund min_f unwind_f : ℕ) →
+  0 < hyst → hyst ≤ entry → unwind_f < min_f →
+  ou_should_enter edge entry fund min_f ≡ true →
+  ou_should_exit edge (ou_exit_threshold_bps entry hyst) fund unwind_f ≡ false
+ou_no_simultaneous_enter_and_exit edge entry hyst fund min_f unwind_f hp hle hf he =
+  grind (hp, hle, hf, he)
+
+-- Theorem 4: Hostile Negative Funding Blocks Entry.
+pub hostile_funding_blocks_ou_entry : (edge entry fund min_f : ℕ) →
+  fund < min_f →
+  ou_should_enter edge entry fund min_f ≡ false
+hostile_funding_blocks_ou_entry edge entry fund min_f hf = grind hf
+
+-- Theorem 5: OU Target Weight Hard Bound.
+pub ou_target_bounded_by_max : (cur_w max_w edge entry_t exit_t fund min_f unw_f : ℕ) →
+  ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_f unw_f ≤ max_w
+ou_target_bounded_by_max cur_w max_w edge entry_t exit_t fund min_f unw_f = grind
+
+-- Theorem 6: Exit Trigger Immediately Targets Zero Position.
+pub ou_exit_forces_flat : (cur_w max_w edge entry_t exit_t fund min_f unw_f : ℕ) →
+  ou_should_exit edge exit_t fund unw_f ≡ true →
+  ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_f unw_f ≡ 0
+ou_exit_forces_flat cur_w max_w edge entry_t exit_t fund min_f unw_f hx = grind hx

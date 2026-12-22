@@ -1,0 +1,51 @@
+-- Rattle crate specifications mirroring `rattle_core/antt_verified/src/`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true, not, ◌&&◌
+
+abbrev pub BPS_SCALE : ℕ
+BPS_SCALE = 10000
+
+abbrev pub min_n : ℕ → ℕ → ℕ
+min_n a b = cond (leb a b) a b
+
+abbrev pub max_n : ℕ → ℕ → ℕ
+max_n a b = cond (leb a b) b a
+
+abbrev pub sqrt_impact_bps : ℕ → ℕ → ℕ → ℕ
+sqrt_impact_bps eta_bps vol_bps sqrt_part = (eta_bps * vol_bps * sqrt_part) / 100000
+
+abbrev pub taker_friction_bps : ℕ → ℕ → ℕ → ℕ
+taker_friction_bps taker_fee half_spread impact = taker_fee + half_spread + impact
+
+abbrev pub adverse_selection_bps : ℕ → ℕ → ℕ
+adverse_selection_bps adv_coeff_bps toxicity_bps = (adv_coeff_bps * toxicity_bps) / BPS_SCALE
+
+abbrev pub maker_expected_friction_bps : ℕ → ℕ → ℕ → ℕ
+maker_expected_friction_bps maker_fee adv_sel miss_penalty = maker_fee + adv_sel + miss_penalty
+
+abbrev pub choose_exec_mode : ℕ → ℕ → ℕ → ℕ → ℕ
+choose_exec_mode urgency max_passive maker_bps taker_bps =
+  cond (leb urgency max_passive) (cond (leb maker_bps taker_bps) 0 1) 1
+
+abbrev pub select_exec_cost_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+select_exec_cost_bps urgency max_passive maker_bps taker_bps =
+  cond (leb urgency max_passive) (cond (leb maker_bps taker_bps) maker_bps taker_bps) taker_bps
+
+abbrev pub trade_cost_units : ℕ → ℕ → ℕ → ℕ
+trade_cost_units equity turnover_bps friction_bps = (equity * turnover_bps * friction_bps) / 100000000
+
+abbrev pub turnover_bps : ℕ → ℕ → ℕ
+turnover_bps w_old w_new = (w_old - w_new) + (w_new - w_old)
+
+abbrev pub gp_next_weight_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+gp_next_weight_bps w_cur w_aim band rate_bps max_w =
+  let cur = min_n w_cur max_w in
+  let aim = min_n w_aim max_w in
+  let rate = min_n rate_bps BPS_SCALE in
+  cond (leb cur aim)
+    (cond (leb (aim - cur) band) cur (cur + (((aim - band) - cur) * rate) / BPS_SCALE))
+    (cond (leb (cur - aim) band) cur (cur - ((cur - (aim + band)) * rate) / BPS_SCALE))
+
+abbrev pub round_qty_floor : ℕ → ℕ → ℕ
+round_qty_floor qty step = (qty / step) * step

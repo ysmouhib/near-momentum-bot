@@ -1,0 +1,144 @@
+// Variant 1 (Fast Branchless Structure-of-Arrays Hot Kernel)
+// Zero heap allocations in the inner tick loop; branchless bitmask selection
+// eliminates CPU branch mispredictions on volatile market-tick streams while
+// refining the EXACT same fixed-point AnTT specification as Variant 0 (`lib.rt`).
+
+#![targets("x86_64-linux")]
+
+#[inline(always)]
+fn select_mask_u64(cond: bool, if_true: u64, if_false: u64) -> u64 {
+    let m = (cond as u64).wrapping_neg();
+    (if_true & m) | (if_false & !m)
+}
+
+#[inline(always)]
+fn min_branchless(a: u64, b: u64) -> u64 {
+    select_mask_u64(a <= b, a, b)
+}
+
+#[inline(always)]
+pub fn step_arb_fast_branchless(
+    cfg: &ArbCfg,
+    equity: u64,
+    weight_bps: u64,
+    expected_edge_bps: u64,
+    z_sigma_bps: u64,
+    spot_maker_bps: u64,
+    spot_taker_bps: u64,
+    perp_maker_bps: u64,
+    perp_taker_bps: u64,
+    urgency_bps: u64,
+    basis_pnl_offset_bps: u64,
+    funding_event_offset_bps: u64,
+    signal_fund_offset_bps: u64,
+    price_spike_mult_bps: u64,
+) -> (u64, u64, u64, u64, u64, u64) {
+    let passive_ok = urgency_bps <= cfg.max_passive_urgency_bps;
+    let spot_c = select_mask_u64(passive_ok & (spot_maker_bps <= spot_taker_bps), spot_maker_bps, spot_taker_bps);
+    let perp_c = select_mask_u64(passive_ok & (perp_maker_bps <= perp_taker_bps), perp_maker_bps, perp_taker_bps);
+    let dual_c = spot_c + perp_c;
+
+    let entry_t = 2 * dual_c + cfg.safety_bps + z_sigma_bps;
+    let exit_t = entry_t.saturating_sub(cfg.hysteresis_bps);
+
+    let cw = min_branchless(weight_bps, cfg.max_weight_bps);
+    let do_exit = (expected_edge_bps <= exit_t) | (signal_fund_offset_bps <= cfg.unwind_fund_floor);
+    let do_enter = (entry_t <= expected_edge_bps) & (cfg.min_fund_offset <= signal_fund_offset_bps);
+    let entered_w = select_mask_u64(do_enter, cfg.max_weight_bps, cw);
+    let raw_aim = select_mask_u64(do_exit, 0, entered_w);
+
+    let is_safe = price_spike_mult_bps <= cfg.max_spike_mult_bps;
+    let eff_aim = select_mask_u64(is_safe, raw_aim, 0);
+
+    // Branchless Garleanu-Pedersen partial rebalance with no-trade band
+    let cur = cw;
+    let aim = min_branchless(eff_aim, cfg.max_weight_bps);
+    let rate = min_branchless(cfg.trade_rate_bps, BPS_SCALE);
+    let up = cur <= aim;
+    let diff = select_mask_u64(up, aim.wrapping_sub(cur), cur.wrapping_sub(aim));
+    let in_band = diff <= cfg.band_bps;
+
+    let up_edge = aim.saturating_sub(cfg.band_bps);
+    let up_gap = up_edge.saturating_sub(cur);
+    let dn_edge = aim + cfg.band_bps;
+    let dn_gap = cur.saturating_sub(dn_edge);
+    let gap = select_mask_u64(up, up_gap, dn_gap);
+    let delta = if in_band { 0 } else { (gap * rate) / BPS_SCALE };
+
+    let moved = select_mask_u64(up, cur + delta, cur.saturating_sub(delta));
+    let w_next = select_mask_u64(in_band, cur, moved);
+    let turn = select_mask_u64(weight_bps >= w_next, weight_bps.wrapping_sub(w_next), w_next.wrapping_sub(weight_bps));
+
+    // Exact fixed-point MTM update (zero overflow via u128 intermediate)
+    let ew = (equity as u128) * (w_next as u128);
+    let ret_pos = BPS_SCALE <= basis_pnl_offset_bps;
+    let ret_mag = select_mask_u64(ret_pos, basis_pnl_offset_bps.wrapping_sub(BPS_SCALE), BPS_SCALE.wrapping_sub(basis_pnl_offset_bps));
+    let ret_amt = ((ew * (ret_mag as u128)) / (BPS_SQ as u128)) as u64;
+    let eq_ret = select_mask_u64(ret_pos, equity + ret_amt, equity.saturating_sub(ret_amt));
+
+    let f_pos = BPS_SCALE <= funding_event_offset_bps;
+    let f_mag = select_mask_u64(f_pos, funding_event_offset_bps.wrapping_sub(BPS_SCALE), BPS_SCALE.wrapping_sub(funding_event_offset_bps));
+    let f_amt = ((ew * (f_mag as u128)) / (BPS_SQ as u128)) as u64;
+    let eq_fund = select_mask_u64(f_pos, eq_ret + f_amt, eq_ret.saturating_sub(f_amt));
+
+    let fee = (((equity as u128) * (turn as u128) * (dual_c as u128)) / (BPS_SQ as u128)) as u64;
+    let eq_next = eq_fund.saturating_sub(fee);
+    let margin_safe = is_safe as u64;
+    (eq_next, w_next, turn, dual_c, fee, margin_safe)
+}
+
+pub struct ArbSoaBatch {
+    pub expected_edge_bps: Vec<u64>,
+    pub z_sigma_bps: Vec<u64>,
+    pub spot_maker_bps: Vec<u64>,
+    pub spot_taker_bps: Vec<u64>,
+    pub perp_maker_bps: Vec<u64>,
+    pub perp_taker_bps: Vec<u64>,
+    pub urgency_bps: Vec<u64>,
+    pub basis_pnl_offset_bps: Vec<u64>,
+    pub funding_event_offset_bps: Vec<u64>,
+    pub signal_fund_offset_bps: Vec<u64>,
+    pub price_spike_mult_bps: Vec<u64>,
+}
+
+#[inline(never)]
+pub fn run_arb_soa_4asset(
+    cfg: &ArbCfg,
+    equities: &mut [u64; 4],
+    weights: &mut [u64; 4],
+    batch: &ArbSoaBatch,
+    n_steps: usize,
+) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut idx: usize = 0;
+    while idx < n_steps {
+        let base = idx * 4;
+        let mut lane: usize = 0;
+        while lane < 4 {
+            let k = base + lane;
+            let (eq_n, w_n, turn, dual_c, fee, ms) = step_arb_fast_branchless(
+                cfg,
+                equities[lane],
+                weights[lane],
+                batch.expected_edge_bps[k],
+                batch.z_sigma_bps[k],
+                batch.spot_maker_bps[k],
+                batch.spot_taker_bps[k],
+                batch.perp_maker_bps[k],
+                batch.perp_taker_bps[k],
+                batch.urgency_bps[k],
+                batch.basis_pnl_offset_bps[k],
+                batch.funding_event_offset_bps[k],
+                batch.signal_fund_offset_bps[k],
+                batch.price_spike_mult_bps[k],
+            );
+            equities[lane] = eq_n;
+            weights[lane] = w_n;
+            hash ^= eq_n.wrapping_add(w_n << 1).wrapping_add(turn << 17).wrapping_add(fee << 33).wrapping_add(dual_c << 49).wrapping_add(ms);
+            hash = hash.wrapping_mul(0x100000001b3);
+            lane += 1;
+        }
+        idx += 1;
+    }
+    hash
+}

@@ -1,0 +1,181 @@
+-- Canonical closed test vectors evaluated via `antt nf` for 6-engine differential
+-- parity verification:
+--   AnTT Cubical Kernel (antt nf) == Rattle Plain == Rattle Fast SoA ==
+--   Rattle 4-Lane AVX2 SIMD == Python == Browser/Node V8 BigInt
+
+from Prim.Native.Nat use ℕ
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from near_rattle_specs.Fees use
+  adverse_selection_bps, maker_expected_friction_bps,
+  select_exec_cost_bps, sqrt_impact_bps, taker_friction_bps
+from near_rattle_specs.Execution use gp_next_weight_bps, round_qty_floor
+from near_rattle_specs.Overlay use
+  Armed, OverlayCfg, OverlaySt,
+  overlay_arm, overlay_evaluate, size_mult_bps
+from near_rattle_specs.Accounting use ExecCfg, SimBar, SimState, StepOut, run_trace
+from near_rattle_specs.DeltaNeutral use dual_leg_wealth
+from near_rattle_specs.BasisOu use
+  ou_entry_threshold_bps, ou_exit_threshold_bps, ou_next_target_bps
+from near_rattle_specs.GlftQuotes use
+  glft_ask_px, glft_bid_px, glft_half_spread_ticks, glft_reservation_px
+from near_rattle_specs.MarginSafety use
+  ArbBar, ArbCfg, ArbState, ArbStepOut,
+  perp_equity_after_spike, perp_maint_margin_req, run_arb_trace
+
+-- ============================================================================
+-- Retained Core Microstructure, GP Execution, Overlay & Trace Vectors (11)
+-- ============================================================================
+
+pub v_impact_1 : ℕ
+v_impact_1 = sqrt_impact_bps 45 120 100
+
+pub v_taker_1 : ℕ
+v_taker_1 = taker_friction_bps 10 3 (sqrt_impact_bps 45 120 100)
+
+pub v_maker_1 : ℕ
+v_maker_1 = maker_expected_friction_bps 2 (adverse_selection_bps 8 5000) 3
+
+pub v_sel_passive : ℕ
+v_sel_passive = select_exec_cost_bps 4000 6500 v_maker_1 v_taker_1
+
+pub v_sel_urgent : ℕ
+v_sel_urgent = select_exec_cost_bps 8000 6500 v_maker_1 v_taker_1
+
+pub v_gp_in_band : ℕ
+v_gp_in_band = gp_next_weight_bps 4000 4400 500 5500 10000
+
+pub v_gp_up : ℕ
+v_gp_up = gp_next_weight_bps 2000 7500 500 5500 10000
+
+pub v_gp_down : ℕ
+v_gp_down = gp_next_weight_bps 8000 2000 600 5500 10000
+
+pub v_lot_round : ℕ
+v_lot_round = round_qty_floor 1234567 1000
+
+abbrev pub default_ocfg : OverlayCfg
+default_ocfg = record {
+  daily_halt_keep_bps = 9800;
+  half_on_keep_bps = 9500;
+  half_clear_keep_bps = 9700;
+  full_stop_keep_bps = 9000;
+  cooldown_trades = 3;
+  tier_mult_bps = 5000;
+  transition_mult_bps = 5000;
+  min_mult_bps = 2500;
+}
+
+abbrev pub init_ov : OverlaySt
+init_ov = record {
+  mode = Armed;
+  hwm = 1000000;
+  has_rearm_peak = false;
+  rearm_peak = 0;
+  day_id = 1;
+  day_start_eq = 1000000;
+  halted_day = false;
+  half_tier = false;
+  cooldown_left = 0;
+}
+
+pub v_ov_mult_after_rearm : ℕ
+v_ov_mult_after_rearm =
+  let s1 = overlay_evaluate init_ov default_ocfg 890000 1 in
+  let s2 = overlay_arm s1 default_ocfg in
+  let s3 = overlay_evaluate s2 default_ocfg 890000 2 in
+  size_mult_bps s3 default_ocfg
+
+abbrev pub default_ecfg : ExecCfg
+default_ecfg = record {
+  max_weight_bps = 10000;
+  min_weight_bps = 400;
+  trade_rate_bps = 5500;
+  max_passive_urgency_bps = 6500;
+}
+
+abbrev pub trace_bars : List SimBar
+trace_bars =
+  record { day_id = 1; w_aim_bps = 6000; band_bps = 400; urgency_bps = 4000; maker_bps = 9; taker_bps = 18; ret_offset_bps = 10120; funding_offset_bps = 9998; armed_bar = true } ∷
+  record { day_id = 1; w_aim_bps = 3400; band_bps = 500; urgency_bps = 4500; maker_bps = 9; taker_bps = 18; ret_offset_bps = 9940; funding_offset_bps = 10000; armed_bar = true } ∷
+  record { day_id = 2; w_aim_bps = 8500; band_bps = 400; urgency_bps = 7500; maker_bps = 10; taker_bps = 20; ret_offset_bps = 10250; funding_offset_bps = 10005; armed_bar = true } ∷
+  record { day_id = 2; w_aim_bps = 1000; band_bps = 300; urgency_bps = 3000; maker_bps = 8; taker_bps = 16; ret_offset_bps = 9880; funding_offset_bps = 10000; armed_bar = true } ∷
+  []
+
+abbrev pub init_sim : SimState
+init_sim = record {
+  equity = 1000000;
+  weight_bps = 0;
+  overlay = init_ov;
+  overlay_enabled = true;
+}
+
+pub v_trace_out : List StepOut
+v_trace_out = run_trace default_ocfg default_ecfg init_sim trace_bars
+
+-- ============================================================================
+-- New v2 Delta-Neutral OU Basis, GLFT L2 Quoting & Margin Safety Vectors (11)
+-- ============================================================================
+
+pub v_ou_entry_thresh : ℕ
+v_ou_entry_thresh = ou_entry_threshold_bps 4 3 4 12
+
+pub v_ou_target_enter : ℕ
+v_ou_target_enter = ou_next_target_bps 0 4500 35 v_ou_entry_thresh (ou_exit_threshold_bps v_ou_entry_thresh 6) 10002 9995 9975
+
+pub v_ou_target_hold : ℕ
+v_ou_target_hold = ou_next_target_bps 3000 4500 26 v_ou_entry_thresh (ou_exit_threshold_bps v_ou_entry_thresh 6) 10001 9995 9975
+
+pub v_glft_res_skewed : ℕ
+v_glft_res_skewed = glft_reservation_px 50000 12500 120
+
+pub v_glft_bid_1 : ℕ
+v_glft_bid_1 = glft_bid_px v_glft_res_skewed (glft_half_spread_ticks 10 8 4500 60)
+
+pub v_glft_ask_1 : ℕ
+v_glft_ask_1 = glft_ask_px v_glft_res_skewed (glft_half_spread_ticks 10 8 4500 60)
+
+-- Delta-neutral price-shock cancellation: +50% rally vs -40% crash give IDENTICAL wealth!
+pub v_dn_shock_up : ℕ
+v_dn_shock_up = dual_leg_wealth 50000000 100 100 40000 300 60000 50
+
+pub v_dn_shock_down : ℕ
+v_dn_shock_down = dual_leg_wealth 50000000 100 100 40000 300 24000 50
+
+pub v_margin_eq_80pct_spike : ℕ
+v_margin_eq_80pct_spike = perp_equity_after_spike 500000 500000 18000
+
+pub v_margin_req_80pct_spike : ℕ
+v_margin_req_80pct_spike = perp_maint_margin_req 500000 18000 500
+
+abbrev pub default_arb_cfg : ArbCfg
+default_arb_cfg = record {
+  max_weight_bps = 4500;
+  trade_rate_bps = 7500;
+  band_bps = 200;
+  max_passive_urgency_bps = 6500;
+  hysteresis_bps = 6;
+  safety_bps = 4;
+  min_fund_offset = 9995;
+  unwind_fund_floor = 9975;
+  mmr_bps = 500;
+  max_spike_mult_bps = 18000;
+}
+
+abbrev pub init_arb_state : ArbState
+init_arb_state = record {
+  equity = 1000000;
+  weight_bps = 0;
+  perp_margin_bps = 5000;
+}
+
+abbrev pub arb_trace_bars : List ArbBar
+arb_trace_bars =
+  record { expected_edge_bps = 34; z_sigma_bps = 8; spot_maker_bps = 4; spot_taker_bps = 12; perp_maker_bps = 3; perp_taker_bps = 8; urgency_bps = 4000; basis_pnl_offset_bps = 10006; funding_event_offset_bps = 10000; signal_fund_offset_bps = 10002; price_spike_mult_bps = 10120 } ∷
+  record { expected_edge_bps = 24; z_sigma_bps = 8; spot_maker_bps = 4; spot_taker_bps = 12; perp_maker_bps = 3; perp_taker_bps = 8; urgency_bps = 3500; basis_pnl_offset_bps = 10009; funding_event_offset_bps = 10004; signal_fund_offset_bps = 10003; price_spike_mult_bps = 10090 } ∷
+  record { expected_edge_bps = 18; z_sigma_bps = 8; spot_maker_bps = 4; spot_taker_bps = 12; perp_maker_bps = 3; perp_taker_bps = 8; urgency_bps = 8000; basis_pnl_offset_bps = 9994; funding_event_offset_bps = 10000; signal_fund_offset_bps = 9970; price_spike_mult_bps = 10200 } ∷
+  record { expected_edge_bps = 40; z_sigma_bps = 8; spot_maker_bps = 4; spot_taker_bps = 12; perp_maker_bps = 3; perp_taker_bps = 8; urgency_bps = 4000; basis_pnl_offset_bps = 10002; funding_event_offset_bps = 10000; signal_fund_offset_bps = 10005; price_spike_mult_bps = 18500 } ∷
+  []
+
+pub v_arb_trace_out : List ArbStepOut
+v_arb_trace_out = run_arb_trace default_arb_cfg init_arb_state arb_trace_bars

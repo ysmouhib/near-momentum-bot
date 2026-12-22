@@ -3,31 +3,29 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "near-momentum-bot"
+name = "near-rattle-quant"
 version = "2.0.0"
-description = "Cost-aware, volatility-targeted trend-following framework for Binance spot"
+description = "Market-neutral OU basis + GLFT arbitrage engine with Anthropic AnTT dual-kernel cubical proofs and 4-lane AVX2 Rattle (.rt) kernels"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
 dependencies = [
-    "pandas>=2.0",
     "numpy>=1.24",
     "requests>=2.31",
     "PyYAML>=6.0",
 ]
 
 [project.optional-dependencies]
-live = ["python-binance>=1.0.19"]
-plot = ["matplotlib>=3.7"]
-# ruff is pinned exactly: its default rule set grows between releases, and an
-# unpinned linter turns a passing CI red without a line of code changing.
-dev = ["pytest>=8.0", "ruff==0.17.1"]
+dev = [
+    "pytest>=8.0",
+    "hypothesis>=6.0",
+]
 
 [project.scripts]
-near-bot = "near_bot.cli:main"
+near-rattle = "near_rattle.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]

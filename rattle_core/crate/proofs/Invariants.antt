@@ -1,0 +1,11 @@
+-- Loop invariants and termination measures for rattle_core/crate/src/lib.rt.
+from RattleGenerated.Prelude use ThisTarget, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.near_rattle_core.crate.given use isqrt_u64-given
+
+abbrev pub isqrt_u64 {𝓁} : isqrt_u64-given {𝓁, _}
+isqrt_u64 = record {
+  loop-lo = λ now. now.ans * now.ans ≤ now.n × now.lo ≤ now.hi + 1;
+  loop-lo-measure = λ now. now.hi + 1 - now.lo;
+}

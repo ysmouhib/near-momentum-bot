@@ -1,0 +1,257 @@
+// Variant 2 (4-Lane AVX2 Vectorized Multi-Asset Kernel: [NEAR, BTC, ETH, SOL])
+// Executes 4 simultaneous market-neutral asset lanes in 256-bit `ymm` SIMD
+// registers using explicit AVX2 intrinsics (`vpaddq`, `vpsubq`, `vpcmpgtq`,
+// `vpblendvb`, `vpand`, `vpor`) while remaining 100% bit-exact with AnTT & Variant 0.
+
+#![targets("x86_64-linux")]
+
+#[repr(C, align(32))]
+#[derive(Copy, Drop)]
+pub struct WideU64(pub [u64; 4]);
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
+unsafe fn avx2_le_mask(a: std::arch::x86_64::__m256i, b: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
+    // For values in [0, 2^62), signed cmpgt == unsigned cmpgt; a <= b iff !(a > b)
+    let gt = std::arch::x86_64::_mm256_cmpgt_epi64(a, b);
+    let ones = std::arch::x86_64::_mm256_set1_epi64x(-1);
+    std::arch::x86_64::_mm256_xor_si256(gt, ones)
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
+unsafe fn avx2_select(
+    mask: std::arch::x86_64::__m256i,
+    if_true: std::arch::x86_64::__m256i,
+    if_false: std::arch::x86_64::__m256i,
+) -> std::arch::x86_64::__m256i {
+    std::arch::x86_64::_mm256_blendv_epi8(if_false, if_true, mask)
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
+unsafe fn avx2_sat_sub(a: std::arch::x86_64::__m256i, b: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
+    let gt = std::arch::x86_64::_mm256_cmpgt_epi64(a, b);
+    let diff = std::arch::x86_64::_mm256_sub_epi64(a, b);
+    std::arch::x86_64::_mm256_and_si256(diff, gt)
+}
+
+#[inline(never)]
+pub fn step_arb_simd_4lane(
+    cfg: &ArbCfg,
+    equities: &mut [u64; 4],
+    weights: &mut [u64; 4],
+    edge: &[u64; 4],
+    z_sig: &[u64; 4],
+    spot_mk: &[u64; 4],
+    spot_tk: &[u64; 4],
+    perp_mk: &[u64; 4],
+    perp_tk: &[u64; 4],
+    urg: &[u64; 4],
+    basis_off: &[u64; 4],
+    fund_ev_off: &[u64; 4],
+    sig_fund_off: &[u64; 4],
+    spike_mult: &[u64; 4],
+) -> ([u64; 4], [u64; 4], [u64; 4], [u64; 4]) {
+    let mut dual_arr = [0u64; 4];
+    let mut safe_arr = [0u64; 4];
+    let mut cur_arr = [0u64; 4];
+    let mut aim_arr = [0u64; 4];
+    let mut in_band_arr = [0u64; 4];
+    let mut up_arr = [0u64; 4];
+    let mut up_gap_arr = [0u64; 4];
+    let mut dn_gap_arr = [0u64; 4];
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    unsafe {
+        use std::arch::x86_64::*;
+
+        let v_w = _mm256_loadu_si256(weights.as_ptr() as *const __m256i);
+        let v_edge = _mm256_loadu_si256(edge.as_ptr() as *const __m256i);
+        let v_zsig = _mm256_loadu_si256(z_sig.as_ptr() as *const __m256i);
+        let v_smk = _mm256_loadu_si256(spot_mk.as_ptr() as *const __m256i);
+        let v_stk = _mm256_loadu_si256(spot_tk.as_ptr() as *const __m256i);
+        let v_pmk = _mm256_loadu_si256(perp_mk.as_ptr() as *const __m256i);
+        let v_ptk = _mm256_loadu_si256(perp_tk.as_ptr() as *const __m256i);
+        let v_urg = _mm256_loadu_si256(urg.as_ptr() as *const __m256i);
+        let v_sfund = _mm256_loadu_si256(sig_fund_off.as_ptr() as *const __m256i);
+        let v_spike = _mm256_loadu_si256(spike_mult.as_ptr() as *const __m256i);
+
+        let v_zero = _mm256_setzero_si256();
+        let v_one = _mm256_set1_epi64x(1);
+        let v_max_pass = _mm256_set1_epi64x(cfg.max_passive_urgency_bps as i64);
+        let v_max_w = _mm256_set1_epi64x(cfg.max_weight_bps as i64);
+        let v_band = _mm256_set1_epi64x(cfg.band_bps as i64);
+        let v_saf = _mm256_set1_epi64x(cfg.safety_bps as i64);
+        let v_hyst = _mm256_set1_epi64x(cfg.hysteresis_bps as i64);
+        let v_min_f = _mm256_set1_epi64x(cfg.min_fund_offset as i64);
+        let v_unw_f = _mm256_set1_epi64x(cfg.unwind_fund_floor as i64);
+        let v_max_sp = _mm256_set1_epi64x(cfg.max_spike_mult_bps as i64);
+
+        // 1. 4-lane simultaneous passive/taker cost selection
+        let m_pass = avx2_le_mask(v_urg, v_max_pass);
+        let m_sp = _mm256_and_si256(m_pass, avx2_le_mask(v_smk, v_stk));
+        let m_pp = _mm256_and_si256(m_pass, avx2_le_mask(v_pmk, v_ptk));
+        let v_spot_c = avx2_select(m_sp, v_smk, v_stk);
+        let v_perp_c = avx2_select(m_pp, v_pmk, v_ptk);
+        let v_dual_c = _mm256_add_epi64(v_spot_c, v_perp_c);
+
+        // 2. 4-lane OU entry/exit thresholds & double-stopping gate
+        let v_rt = _mm256_add_epi64(_mm256_add_epi64(v_dual_c, v_dual_c), v_saf);
+        let v_entry_t = _mm256_add_epi64(v_rt, v_zsig);
+        let v_exit_t = avx2_sat_sub(v_entry_t, v_hyst);
+
+        let m_w_le_max = avx2_le_mask(v_w, v_max_w);
+        let v_cw = avx2_select(m_w_le_max, v_w, v_max_w);
+
+        let m_exit = _mm256_or_si256(avx2_le_mask(v_edge, v_exit_t), avx2_le_mask(v_sfund, v_unw_f));
+        let m_enter = _mm256_and_si256(avx2_le_mask(v_entry_t, v_edge), avx2_le_mask(v_min_f, v_sfund));
+        let v_entered = avx2_select(m_enter, v_max_w, v_cw);
+        let v_raw_aim = avx2_select(m_exit, v_zero, v_entered);
+
+        // 3. 4-lane Margin Safety Guard
+        let m_safe = avx2_le_mask(v_spike, v_max_sp);
+        let v_eff_aim = avx2_select(m_safe, v_raw_aim, v_zero);
+        let v_safe_flag = _mm256_and_si256(m_safe, v_one);
+
+        // 4. 4-lane GP No-Trade Band geometry
+        let v_aim = avx2_select(avx2_le_mask(v_eff_aim, v_max_w), v_eff_aim, v_max_w);
+        let m_up = avx2_le_mask(v_cw, v_aim);
+        let v_diff = avx2_select(m_up, _mm256_sub_epi64(v_aim, v_cw), _mm256_sub_epi64(v_cw, v_aim));
+        let m_in_band = avx2_le_mask(v_diff, v_band);
+
+        let v_up_edge = avx2_sat_sub(v_aim, v_band);
+        let v_up_gap = avx2_sat_sub(v_up_edge, v_cw);
+        let v_dn_edge = _mm256_add_epi64(v_aim, v_band);
+        let v_dn_gap = avx2_sat_sub(v_cw, v_dn_edge);
+
+        _mm256_storeu_si256(dual_arr.as_mut_ptr() as *mut __m256i, v_dual_c);
+        _mm256_storeu_si256(safe_arr.as_mut_ptr() as *mut __m256i, v_safe_flag);
+        _mm256_storeu_si256(cur_arr.as_mut_ptr() as *mut __m256i, v_cw);
+        _mm256_storeu_si256(aim_arr.as_mut_ptr() as *mut __m256i, v_aim);
+        _mm256_storeu_si256(in_band_arr.as_mut_ptr() as *mut __m256i, _mm256_and_si256(m_in_band, v_one));
+        _mm256_storeu_si256(up_arr.as_mut_ptr() as *mut __m256i, _mm256_and_si256(m_up, v_one));
+        _mm256_storeu_si256(up_gap_arr.as_mut_ptr() as *mut __m256i, v_up_gap);
+        _mm256_storeu_si256(dn_gap_arr.as_mut_ptr() as *mut __m256i, v_dn_gap);
+    }
+
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    {
+        let mut lane: usize = 0;
+        while lane < 4 {
+            let p_ok = urg[lane] <= cfg.max_passive_urgency_bps;
+            let sc = if p_ok && spot_mk[lane] <= spot_tk[lane] { spot_mk[lane] } else { spot_tk[lane] };
+            let pc = if p_ok && perp_mk[lane] <= perp_tk[lane] { perp_mk[lane] } else { perp_tk[lane] };
+            let dc = sc + pc;
+            let entry_t = 2 * dc + cfg.safety_bps + z_sig[lane];
+            let exit_t = entry_t.saturating_sub(cfg.hysteresis_bps);
+            let cw = min_u64(weights[lane], cfg.max_weight_bps);
+            let do_exit = edge[lane] <= exit_t || sig_fund_off[lane] <= cfg.unwind_fund_floor;
+            let do_enter = entry_t <= edge[lane] && cfg.min_fund_offset <= sig_fund_off[lane];
+            let raw_aim = if do_exit { 0 } else if do_enter { cfg.max_weight_bps } else { cw };
+            let safe = spike_mult[lane] <= cfg.max_spike_mult_bps;
+            let eff_aim = if safe { raw_aim } else { 0 };
+            let aim = min_u64(eff_aim, cfg.max_weight_bps);
+            let up = cw <= aim;
+            let diff = if up { aim - cw } else { cw - aim };
+            dual_arr[lane] = dc;
+            safe_arr[lane] = safe as u64;
+            cur_arr[lane] = cw;
+            aim_arr[lane] = aim;
+            in_band_arr[lane] = (diff <= cfg.band_bps) as u64;
+            up_arr[lane] = up as u64;
+            up_gap_arr[lane] = aim.saturating_sub(cfg.band_bps).saturating_sub(cw);
+            dn_gap_arr[lane] = cw.saturating_sub(aim + cfg.band_bps);
+            lane += 1;
+        }
+    }
+
+    let rate = min_u64(cfg.trade_rate_bps, BPS_SCALE);
+    let mut turn_arr = [0u64; 4];
+    let mut fee_arr = [0u64; 4];
+
+    // Exact fixed-point integer division per lane (preserving 0-ULP parity with AnTT)
+    let mut lane: usize = 0;
+    while lane < 4 {
+        let cur = cur_arr[lane];
+        let w_next = if in_band_arr[lane] != 0 {
+            cur
+        } else if up_arr[lane] != 0 {
+            cur + (up_gap_arr[lane] * rate) / BPS_SCALE
+        } else {
+            cur.saturating_sub((dn_gap_arr[lane] * rate) / BPS_SCALE)
+        };
+        let old_w = weights[lane];
+        let turn = if old_w >= w_next { old_w - w_next } else { w_next - old_w };
+        let eq = equities[lane];
+        let dual_c = dual_arr[lane];
+
+        let ew = (eq as u128) * (w_next as u128);
+        let bo = basis_off[lane];
+        let eq_ret = if BPS_SCALE <= bo {
+            eq + ((ew * ((bo - BPS_SCALE) as u128)) / (BPS_SQ as u128)) as u64
+        } else {
+            eq.saturating_sub(((ew * ((BPS_SCALE - bo) as u128)) / (BPS_SQ as u128)) as u64)
+        };
+        let fo = fund_ev_off[lane];
+        let eq_fund = if BPS_SCALE <= fo {
+            eq_ret + ((ew * ((fo - BPS_SCALE) as u128)) / (BPS_SQ as u128)) as u64
+        } else {
+            eq_ret.saturating_sub(((ew * ((BPS_SCALE - fo) as u128)) / (BPS_SQ as u128)) as u64)
+        };
+        let fee = (((eq as u128) * (turn as u128) * (dual_c as u128)) / (BPS_SQ as u128)) as u64;
+        let eq_next = eq_fund.saturating_sub(fee);
+
+        equities[lane] = eq_next;
+        weights[lane] = w_next;
+        turn_arr[lane] = turn;
+        fee_arr[lane] = fee;
+        lane += 1;
+    }
+    (turn_arr, dual_arr, fee_arr, safe_arr)
+}
+
+#[inline(never)]
+pub fn run_arb_simd_4asset(
+    cfg: &ArbCfg,
+    equities: &mut [u64; 4],
+    weights: &mut [u64; 4],
+    batch: &ArbSoaBatch,
+    n_steps: usize,
+) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut idx: usize = 0;
+    while idx < n_steps {
+        let b = idx * 4;
+        let edge = [batch.expected_edge_bps[b], batch.expected_edge_bps[b + 1], batch.expected_edge_bps[b + 2], batch.expected_edge_bps[b + 3]];
+        let zsig = [batch.z_sigma_bps[b], batch.z_sigma_bps[b + 1], batch.z_sigma_bps[b + 2], batch.z_sigma_bps[b + 3]];
+        let smk = [batch.spot_maker_bps[b], batch.spot_maker_bps[b + 1], batch.spot_maker_bps[b + 2], batch.spot_maker_bps[b + 3]];
+        let stk = [batch.spot_taker_bps[b], batch.spot_taker_bps[b + 1], batch.spot_taker_bps[b + 2], batch.spot_taker_bps[b + 3]];
+        let pmk = [batch.perp_maker_bps[b], batch.perp_maker_bps[b + 1], batch.perp_maker_bps[b + 2], batch.perp_maker_bps[b + 3]];
+        let ptk = [batch.perp_taker_bps[b], batch.perp_taker_bps[b + 1], batch.perp_taker_bps[b + 2], batch.perp_taker_bps[b + 3]];
+        let urg = [batch.urgency_bps[b], batch.urgency_bps[b + 1], batch.urgency_bps[b + 2], batch.urgency_bps[b + 3]];
+        let bo = [batch.basis_pnl_offset_bps[b], batch.basis_pnl_offset_bps[b + 1], batch.basis_pnl_offset_bps[b + 2], batch.basis_pnl_offset_bps[b + 3]];
+        let fo = [batch.funding_event_offset_bps[b], batch.funding_event_offset_bps[b + 1], batch.funding_event_offset_bps[b + 2], batch.funding_event_offset_bps[b + 3]];
+        let sfo = [batch.signal_fund_offset_bps[b], batch.signal_fund_offset_bps[b + 1], batch.signal_fund_offset_bps[b + 2], batch.signal_fund_offset_bps[b + 3]];
+        let sp = [batch.price_spike_mult_bps[b], batch.price_spike_mult_bps[b + 1], batch.price_spike_mult_bps[b + 2], batch.price_spike_mult_bps[b + 3]];
+
+        let (turn_arr, dual_arr, fee_arr, safe_arr) = step_arb_simd_4lane(
+            cfg, equities, weights, &edge, &zsig, &smk, &stk, &pmk, &ptk, &urg, &bo, &fo, &sfo, &sp,
+        );
+        let mut lane: usize = 0;
+        while lane < 4 {
+            let eq_n = equities[lane];
+            let w_n = weights[lane];
+            hash ^= eq_n
+                .wrapping_add(w_n << 1)
+                .wrapping_add(turn_arr[lane] << 17)
+                .wrapping_add(fee_arr[lane] << 33)
+                .wrapping_add(dual_arr[lane] << 49)
+                .wrapping_add(safe_arr[lane]);
+            hash = hash.wrapping_mul(0x100000001b3);
+            lane += 1;
+        }
+        idx += 1;
+    }
+    hash
+}

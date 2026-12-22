@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- MANDATORY (Modern Web Guidance): declare schemes + inline FOUC prevention -->
+  <meta name="color-scheme" content="light dark">
+  <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark";}catch{}</script>
+  <title>near-rattle-quant v2 — Market-Neutral OU Basis + GLFT &amp; Rattle/AnTT Lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#panel-live">
+        <span>near-rattle-quant v2</span>
+        <span class="brand-pill">Dual-Kernel AnTT + AVX2 Rattle</span>
+      </a>
+      <div class="topbar-meta">
+        <span class="badge" id="proofStatusBadge"><span class="dot"></span>AnTT Dual-Kernel: checking…</span>
+        <span class="badge" id="streamStatusBadge"><span class="dot"></span>Live Dual-L2: idle</span>
+        <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Toggle color scheme">
+          <span id="themeToggleText">Theme</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>Market-Neutral OU Basis + GLFT Arbitrage &amp; Rattle Efficiency Workbench</h1>
+        <p>Zero directional trend foundation. Pure <strong>Delta-Neutral Spot–Perpetual Basis &amp; 8h Funding Arbitrage</strong> + <strong>GLFT L2 Optimal Quoting</strong>, proved in Anthropic's <strong>AnTT Dual-Kernel</strong> (fast + Aeneas/Lean-verified kernel + Cartesian Cubical HITs) and compiled to <strong>4-Lane AVX2 SIMD Rattle</strong>.</p>
+      </div>
+      <div class="topbar-meta">
+        <button type="button" class="btn primary" id="refreshLiveBtn">Refresh Dual-L2 Snapshot</button>
+      </div>
+    </section>
+
+    <div class="tabs-shell">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Quant workbench sections">
+        <button type="button" role="tab" id="tab-live" aria-selected="true" focusgroupstart>Live Dual-Book &amp; GLFT</button>
+        <button type="button" role="tab" id="tab-backtest" aria-selected="false">Delta-Neutral Basis Studio</button>
+        <button type="button" role="tab" id="tab-bench" aria-selected="false">Rattle Efficiency Lab</button>
+        <button type="button" role="tab" id="tab-proofs" aria-selected="false">Dual-Kernel &amp; Cubical Proofs</button>
+        <button type="button" role="tab" id="tab-validate" aria-selected="false">CPCV / DSR / PBO &amp; Ablation</button>
+        <button type="button" role="tab" id="tab-overlay" aria-selected="false">Margin Guard &amp; Journal</button>
+      </div>
+
+      <!-- TAB 1: LIVE DUAL-BOOK & GLFT -->
+      <div role="tabpanel" id="panel-live" aria-labelledby="tab-live" tabindex="0">
+        <div class="panel-inner">
+          <div class="kpi-grid">
+            <div class="kpi"><div class="v" id="kpiSpotPerpMid">—</div><div class="k">Spot / Perp Mid</div></div>
+            <div class="kpi"><div class="v" id="kpiMidBasis">—</div><div class="k">Live Traded Basis (bps)</div></div>
+            <div class="kpi"><div class="v" id="kpiFunding">—</div><div class="k">8h Funding / APR</div></div>
+            <div class="kpi"><div class="v" id="kpiOuEdge">—</div><div class="k">OU Edge vs Entry Gate</div></div>
+            <div class="kpi"><div class="v" id="kpiGlftQuotes">—</div><div class="k">GLFT Bid &lt; Ask Quotes</div></div>
+            <div class="kpi"><div class="v" id="kpiDualSpread">—</div><div class="k">Spot / Perp L2 Spread</div></div>
+            <div class="kpi"><div class="v val-good" id="kpiLiqBuffer">—</div><div class="k">+90% Spike Margin Guard</div></div>
+            <div class="kpi"><div class="v" id="kpiAction">—</div><div class="k">Rattle Live Action</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-block-start:16px">
+            <div class="card">
+              <div class="card-head">
+                <h2>Live Executable Dual-Book Basis Curve ($1k – $100k)</h2>
+                <span class="badge" id="liveCapturedAt">—</span>
+              </div>
+              <div class="legend">
+                <span><i class="swatch" style="background:var(--good)"></i>Entry Exec Basis (Sell Perp Bid − Buy Spot Ask)</span>
+                <span><i class="swatch" style="background:var(--warn)"></i>Unwind Exec Basis (Buy Perp Ask − Sell Spot Bid)</span>
+                <span><i class="swatch" style="background:var(--bad)"></i>Dual-Book Roundtrip Slippage (bps)</span>
+              </div>
+              <svg class="chart" id="chartDualBook" viewBox="0 0 560 220" role="img" aria-label="Dual-book executable basis curve"></svg>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Causal OU Mean-Reversion &amp; GLFT Quote Telemetry</h2>
+                <span class="badge good" id="glftNonCrossBadge">Bid &lt; Ask Proved</span>
+              </div>
+              <div class="kpi-grid">
+                <div class="kpi"><div class="v" id="ouMu">—</div><div class="k">OU Equilibrium μ (bps)</div></div>
+                <div class="kpi"><div class="v" id="ouHalfLife">—</div><div class="k">OU Half-Life τ₁/₂</div></div>
+                <div class="kpi"><div class="v" id="ouCarrySplit">—</div><div class="k">Reversion / Carry (bps)</div></div>
+                <div class="kpi"><div class="v" id="glftRes">—</div><div class="k">GLFT Reservation Px</div></div>
+                <div class="kpi"><div class="v" id="glftSpread">—</div><div class="k">GLFT Spread / VPIN</div></div>
+                <div class="kpi"><div class="v" id="dualCostCmp">—</div><div class="k">Dual Maker vs Taker</div></div>
+              </div>
+              <div style="margin-block-start:14px">
+                <h3>4-Asset Cross-Sectional Funding &amp; Carry Scanner</h3>
+                <div class="kpi-grid" id="carryScannerCards"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: DELTA-NEUTRAL BASIS STUDIO -->
+      <div role="tabpanel" id="panel-backtest" aria-labelledby="tab-backtest" hidden="until-found">
+        <div class="panel-inner">
+          <div class="grid-sidebar">
+            <div class="card">
+              <div class="card-head"><h2>OU Basis + GLFT Kernel Controls</h2></div>
+              <div class="form-grid">
+                <label class="field">Universe / Frequency
+                  <select id="btUniverse">
+                    <option value="MULTI_ASSET_4X" selected>4-Asset Portfolio (1h, 13.1k bars)</option>
+                    <option value="NEARUSDT_1h">NEARUSDT Single-Asset (1h, 13.1k)</option>
+                    <option value="NEARUSDT_1m">NEARUSDT High-Freq (1m, 87.8k!)</option>
+                    <option value="ETHUSDT_1h">ETHUSDT Single-Asset (1h)</option>
+                    <option value="SOLUSDT_1h">SOLUSDT Single-Asset (1h)</option>
+                    <option value="BTCUSDT_1h">BTCUSDT Single-Asset (1h)</option>
+                  </select>
+                </label>
+                <label class="field">OU Entry Hurdle z
+                  <input id="btEntryZ" type="number" value="0.65" step="0.15" min="0" max="3">
+                </label>
+                <label class="field">Hysteresis Gap (bps)
+                  <input id="btHyst" type="number" value="22" step="2" min="2" max="40">
+                </label>
+                <label class="field">Safety Buffer (bps)
+                  <input id="btSafety" type="number" value="4" step="1" min="0" max="20">
+                </label>
+                <label class="field">Hedged Pair Cap (bps)
+                  <input id="btCap" type="number" value="4500" step="500" min="1000" max="5000">
+                </label>
+                <label class="field">GP Trade Rate (bps)
+                  <input id="btRate" type="number" value="10000" step="500" min="1000" max="10000">
+                </label>
+                <label class="field">Spot Maker Fee (bps)
+                  <input id="btSpotMaker" type="number" value="2" step="1" min="0" max="20">
+                </label>
+                <label class="field">Spot Taker Fee (bps)
+                  <input id="btSpotTaker" type="number" value="10" step="1" min="0" max="30">
+                </label>
+              </div>
+              <div class="checks">
+                <label><input type="checkbox" id="btTakerOnly"> Stress: Force Dual-Taker (Disable GLFT Maker)</label>
+                <label><input type="checkbox" id="btOverlay"> Enable Kill-Switch Drawdown Overlay</label>
+              </div>
+              <button type="button" class="btn primary" id="runBacktestBtn" style="inline-size:100%">Run Delta-Neutral Backtest</button>
+              <p id="btStatus" style="font:400 0.78rem var(--font-mono);color:var(--ink-soft);margin-block-start:8px"></p>
+            </div>
+
+            <div>
+              <div class="kpi-grid">
+                <div class="kpi"><div class="v" id="btRet">—</div><div class="k">Delta-Neutral Net Ret</div></div>
+                <div class="kpi"><div class="v" id="btSharpe">—</div><div class="k">Ann. Sharpe Ratio</div></div>
+                <div class="kpi"><div class="v" id="btDd">—</div><div class="k">Max Drawdown</div></div>
+                <div class="kpi"><div class="v" id="btBeta">—</div><div class="k">Realized BTC Beta</div></div>
+                <div class="kpi"><div class="v" id="btStaticCmp">—</div><div class="k">vs Legacy Trend Ret</div></div>
+                <div class="kpi"><div class="v" id="btMakerShare">—</div><div class="k">GLFT Maker / Margin Buf</div></div>
+              </div>
+
+              <div class="card" style="margin-block-start:14px">
+                <div class="card-head"><h2>Equity Curve: OU Basis + GLFT vs Static Carry vs Legacy Trend (v2)</h2></div>
+                <div class="legend">
+                  <span><i class="swatch" style="background:var(--accent)"></i>OU Basis + GLFT (Delta-Neutral)</span>
+                  <span><i class="swatch" style="background:var(--good)"></i>Naive Static Carry (Always-On)</span>
+                  <span><i class="swatch" style="background:var(--bad)"></i>Legacy Directional Trend (v2)</span>
+                </div>
+                <svg class="chart" id="chartEquity" viewBox="0 0 760 230" role="img" aria-label="Delta-neutral vs trend equity comparison"></svg>
+              </div>
+
+              <div class="grid-2" style="margin-block-start:14px">
+                <div class="card">
+                  <div class="card-head"><h2>Traded Basis Xₜ &amp; Dynamic OU Free Boundaries</h2></div>
+                  <div class="legend">
+                    <span><i class="swatch" style="background:var(--accent)"></i>Expected Edge (bps)</span>
+                    <span><i class="swatch" style="background:var(--warn)"></i>OU Entry Boundary</span>
+                    <span><i class="swatch" style="background:var(--good)"></i>OU Exit Boundary</span>
+                  </div>
+                  <svg class="chart" id="chartBasisOu" viewBox="0 0 520 190" role="img" aria-label="OU basis and free boundaries chart"></svg>
+                </div>
+                <div class="card">
+                  <div class="card-head"><h2>Funding + Basis Convergence − Dual-Leg Fee Waterfall</h2></div>
+                  <svg class="chart" id="chartWaterfall" viewBox="0 0 520 190" role="img" aria-label="Arbitrage PnL attribution waterfall"></svg>
+                </div>
+              </div>
+
+              <div class="card" style="margin-block-start:14px">
+                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="trades-caption">
+                  <table class="data-table" id="tradesTable">
+                    <caption id="trades-caption">Recent Delta-Neutral Arbitrage Episodes (click headers to sort)</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Entry Bar <span class="sort-icon" aria-hidden="true"></span></button></th>
+                        <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Bars Held <span class="sort-icon" aria-hidden="true"></span></button></th>
+                        <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Hedged Wt <span class="sort-icon" aria-hidden="true"></span></button></th>
+                        <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Entry Basis <span class="sort-icon" aria-hidden="true"></span></button></th>
+                        <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Net PnL % <span class="sort-icon" aria-hidden="true"></span></button></th>
+                        <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="tradesTable" aria-description="Sortable">Exit Reason <span class="sort-icon" aria-hidden="true"></span></button></th>
+                      </tr>
+                    </thead>
+                    <tbody id="tradesTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: RATTLE EFFICIENCY & SOUNDNESS LAB -->
+      <div role="tabpanel" id="panel-bench" aria-labelledby="tab-bench" hidden="until-found">
+        <div class="panel-inner">
+          <div class="card-head" style="margin-block-end:12px">
+            <h2>Anthropic Rattle (.rt) &amp; AnTT Efficiency Benchmark (1,000,000 Fixed-Point Ticks)</h2>
+            <button type="button" class="btn primary" id="runBenchBtn">Re-Run Live Benchmark (250k Ticks)</button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi"><div class="v val-good" id="bnSimdTps">—</div><div class="k">Rattle 4-Lane AVX2 Throughput</div></div>
+            <div class="kpi"><div class="v val-good" id="bnSpeedup">—</div><div class="k">Speedup vs Python 3.12</div></div>
+            <div class="kpi"><div class="v" id="bnP99">—</div><div class="k">AVX2 p50 / p99 Latency</div></div>
+            <div class="kpi"><div class="v" id="bnYmmCount">—</div><div class="k">Emitted 256-bit ymm Insns</div></div>
+            <div class="kpi"><div class="v" id="bnWarmSpeedup">—</div><div class="k">AnTT Cold vs Warm Cache</div></div>
+            <div class="kpi"><div class="v val-good" id="bnBugsScore">—</div><div class="k">Planted-Bug Soundness Gate</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-block-start:16px">
+            <div class="card">
+              <div class="card-head">
+                <h2>Throughput Across 5 Bit-Identical Runtimes (Million Ticks / sec)</h2>
+                <span class="badge good" id="bnChecksumBadge">Checksum: —</span>
+              </div>
+              <svg class="chart" id="chartBenchTps" viewBox="0 0 560 220" role="img" aria-label="Runtime throughput benchmark chart"></svg>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2>x86-64 AVX2 Disassembly Audit (<code>step_arb_simd_4lane</code>)</h2>
+                <span class="badge" id="bnDisasmBadge">objdump -d -M intel</span>
+              </div>
+              <pre class="code-view" id="disasmView" style="max-block-size:220px">Loading AVX2 disassembly…</pre>
+            </div>
+          </div>
+
+          <div class="card" style="margin-block-start:16px">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="bench-table-caption">
+              <table class="data-table" id="benchTable">
+                <caption id="bench-table-caption">1,000,000-Tick Runtime &amp; Tail-Latency Comparison (Zero-ULP FNV-1a Checksum Parity)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">Runtime / Rattle Variant <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">M Ticks/s <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">Speedup <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">Mean ns <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">p50 ns <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">p99 ns <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">p99.9 ns <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text">FNV-1a Checksum</th>
+                  </tr>
+                </thead>
+                <tbody id="benchTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="bugs-table-caption">
+              <table class="data-table" id="bugsTable">
+                <caption id="bugs-table-caption">Adversarial Planted-Bug Rejection Gate (Rule #12 — Compile-Time Soundness Audit)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="bugsTable" aria-description="Sortable">Planted Bug ID <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="bugsTable" aria-description="Sortable">Contract / Proof Broken <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="bugsTable" aria-description="Sortable">Verdict <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="bugsTable" aria-description="Sortable">Detect ms <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text">Compiler / Kernel Diagnostic</th>
+                  </tr>
+                </thead>
+                <tbody id="bugsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Interactive Browser-Side Dual-Leg OU + GLFT + Margin Simulator (<code>web/engine.js</code>)</h2>
+            </div>
+            <div class="grid-2">
+              <div class="form-grid">
+                <label class="field">Basis Spread (bps)<input id="simBasis" type="number" value="18" step="2"></label>
+                <label class="field">8h Funding (bps)<input id="simFund" type="number" value="2.0" step="0.5"></label>
+                <label class="field">VPIN Toxicity (bps)<input id="simVpin" type="number" value="3000" step="500" min="0" max="10000"></label>
+                <label class="field">Price Spike Stress (%)<input id="simSpike" type="number" value="80" step="5" min="0" max="95"></label>
+              </div>
+              <div class="kpi-grid">
+                <div class="kpi"><div class="v" id="simEdge">—</div><div class="k">Expected Edge (bps)</div></div>
+                <div class="kpi"><div class="v" id="simMakerGate">—</div><div class="k">GLFT Maker Gate</div></div>
+                <div class="kpi"><div class="v" id="simTakerGate">—</div><div class="k">Dual-Taker Gate</div></div>
+                <div class="kpi"><div class="v val-good" id="simMarginOk">—</div><div class="k">Post-Spike Perp Solvency</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: DUAL-KERNEL & CUBICAL PROOFS -->
+      <div role="tabpanel" id="panel-proofs" aria-labelledby="tab-proofs" hidden="until-found">
+        <div class="panel-inner">
+          <div class="kpi-grid">
+            <div class="kpi"><div class="v val-good" id="prKernelOk">—</div><div class="k">AnTT Elaborator + Kernel</div></div>
+            <div class="kpi"><div class="v val-good" id="prDualCore">—</div><div class="k">antt-core --kernel both</div></div>
+            <div class="kpi"><div class="v" id="prCount">—</div><div class="k">Proved Theorems</div></div>
+            <div class="kpi"><div class="v" id="prHoles">—</div><div class="k">Holes / Axioms</div></div>
+            <div class="kpi"><div class="v" id="prOantt">—</div><div class="k">.oantt Artifacts Checked</div></div>
+            <div class="kpi"><div class="v val-good" id="prParity">—</div><div class="k">6-Engine Bit Parity</div></div>
+          </div>
+
+          <div class="card" style="margin-block-start:16px">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="parity-caption">
+              <table class="data-table" id="parityTable">
+                <caption id="parity-caption">6-Engine Bit-Exact Parity: AnTT (antt nf) == Rattle Plain/SoA/AVX2 == Python == Browser BigInt</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Vector <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">AnTT (antt nf) <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Rattle Native <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Python <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Browser JS <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Status <span class="sort-icon" aria-hidden="true"></span></button></th>
+                  </tr>
+                </thead>
+                <tbody id="parityTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="theorems-caption">
+              <table class="data-table" id="theoremsTable">
+                <caption id="theorems-caption">Machine-Checked AnTT Theorems Across All 10 Proof Modules (0 Holes, 0 Axioms)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="theoremsTable" aria-description="Sortable">Module <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="theoremsTable" aria-description="Sortable">Theorem <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text">Formal Statement</th>
+                  </tr>
+                </thead>
+                <tbody id="theoremsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-block-start:16px">
+            <div class="card">
+              <h3>Cartesian Cubical HIT (`CubicalFills.antt`)</h3>
+              <pre class="code-view" id="cubicalCodeView">Loading…</pre>
+            </div>
+            <div class="card">
+              <h3>Linear `HedgeTicket` Resource Type (`rattle_core/crate/src/lib.rt`)</h3>
+              <pre class="code-view" id="rtCodeView">Loading…</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: CPCV / DSR / PBO & ABLATION -->
+      <div role="tabpanel" id="panel-validate" aria-labelledby="tab-validate" hidden="until-found">
+        <div class="panel-inner">
+          <div class="card-head" style="margin-block-end:10px">
+            <h2>Statistical Honesty Battery (Purged CPCV · PBO · Deflated Sharpe · BTC Neutrality)</h2>
+            <label class="field" style="inline-size:180px">Inspect Symbol
+              <select id="valSymbolSelect">
+                <option value="NEARUSDT" selected>NEARUSDT (1h)</option>
+                <option value="ETHUSDT">ETHUSDT (1h)</option>
+                <option value="SOLUSDT">SOLUSDT (1h)</option>
+                <option value="BTCUSDT">BTCUSDT (1h)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="verdict-box" id="valVerdictBox">
+            <strong id="valVerdictTitle">Loading CPCV / DSR / PBO Validation Battery…</strong>
+            <p id="valVerdictDetail"></p>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi"><div class="v" id="vSharpeCi">—</div><div class="k">OOS Sharpe (95% CI)</div></div>
+            <div class="kpi"><div class="v" id="vDsr">—</div><div class="k">Deflated Sharpe P(SR&gt;SR*)</div></div>
+            <div class="kpi"><div class="v" id="vPbo">—</div><div class="k">CPCV Overfit Prob (PBO)</div></div>
+            <div class="kpi"><div class="v" id="vBeta">—</div><div class="k">Realized BTC Beta</div></div>
+            <div class="kpi"><div class="v" id="vTrials">—</div><div class="k">Cumulative Trials Charged</div></div>
+            <div class="kpi"><div class="v" id="vHf1m">—</div><div class="k">NEAR 1m HF (87.8k bars)</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-block-start:16px">
+            <div class="card">
+              <div class="card-head"><h2>CPCV Reconstructed OOS Path Sharpes</h2></div>
+              <svg class="chart" id="chartCpcv" viewBox="0 0 540 200" role="img" aria-label="CPCV OOS Sharpe distribution"></svg>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Lagged BTC Regime Neutrality (Up / Chop / Down)</h2></div>
+              <div class="kpi-grid" id="btcRegimeGrid"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-block-start:16px">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="ablation-caption">
+              <table class="data-table" id="ablationTable">
+                <caption id="ablation-caption">Head-to-Head Ablation: Market-Neutral OU Basis + GLFT vs Legacy Directional Trend</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Strategy Variant <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Net Ret <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Funding <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Cost Drag <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Sharpe <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Max DD <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">BTC Beta <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Maker % <span class="sort-icon" aria-hidden="true"></span></button></th>
+                  </tr>
+                </thead>
+                <tbody id="ablationTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: MARGIN GUARD & HUMAN JOURNAL -->
+      <div role="tabpanel" id="panel-overlay" aria-labelledby="tab-overlay" hidden="until-found">
+        <div class="panel-inner">
+          <div class="card">
+            <div class="card-head">
+              <h2>Dual-Wallet Margin Guard &amp; 3-State Kill-Switch Overlay</h2>
+              <div class="topbar-meta">
+                <button type="button" class="btn primary" id="openArmBtn" command="show-modal" commandfor="governanceDialog">Arm Bot…</button>
+                <button type="button" class="btn danger" id="openDisarmBtn" command="show-modal" commandfor="governanceDialog">Disarm Entries…</button>
+              </div>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="v" id="ovMode">—</div><div class="k">Governance Mode</div></div>
+              <div class="kpi"><div class="v" id="ovMult">—</div><div class="k">Size Multiplier</div></div>
+              <div class="kpi"><div class="v" id="ovSplit">—</div><div class="k">Spot / Perp Collateral</div></div>
+              <div class="kpi"><div class="v val-good" id="ovSpikeEq">—</div><div class="k">Post +90% Spike Equity</div></div>
+              <div class="kpi"><div class="v" id="ovAcc">—</div><div class="k">Human Acc (Wilson 95%)</div></div>
+              <div class="kpi"><div class="v" id="ovCooldown">—</div><div class="k">Post-Arm Cooldown</div></div>
+            </div>
+            <p style="font-size:0.82rem;color:var(--ink-soft);margin-block-start:12px">
+              Formally proved in <code>MarginSafety.antt</code> &amp; <code>Overlay.antt</code>: 50/50 dual-wallet collateral guarantees <strong>short-perp solvency across any instantaneous price spike up to +90%</strong> (<code>mmr_bps ≤ 500</code>); <strong>DISARMED</strong> blocks new entries without panic-unwinding; <strong>STOPPED</strong> stays locked until explicit human re-arm with mandatory rationale.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="journal-caption">
+              <table class="data-table" id="journalTable">
+                <caption id="journal-caption">Append-Only Human &amp; Margin Guard Decision Journal (<code>state/journal.csv</code>)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="journalTable" aria-description="Sortable">UTC Time <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="journalTable" aria-description="Sortable">Event <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="journalTable" aria-description="Sortable">Mode After <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" command="--sort" commandfor="journalTable" aria-description="Sortable">Equity ($) <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="text">Mandatory Rationale Note</th>
+                  </tr>
+                </thead>
+                <tbody id="journalTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sr-only" id="tableSortStatus" role="status" aria-live="polite"></div>
+
+    <footer class="footer-note">
+      <span>Educational &amp; quantitative research workbench. Not financial advice. Strictly local execution — zero GitHub pushes.</span>
+      <span>6-Engine Verified: AnTT Dual-Kernel (Fast + Aeneas-Proved) · Rattle Plain / SoA / AVX2 · Python · Browser BigInt</span>
+    </footer>
+  </main>
+
+  <!-- Native modal <dialog> for Human Governance Arm/Disarm (Modern Web Guidance) -->
+  <dialog id="governanceDialog" closedby="any" aria-labelledby="govDialogTitle">
+    <div class="dialog-body">
+      <h1 id="govDialogTitle">Confirm Human Risk-Gate Action</h1>
+      <p id="govDialogDesc">Every governance change is appended permanently to the immutable journal and audited with Wilson 95% confidence bounds.</p>
+      <form method="dialog" id="govForm">
+        <label class="field">Mandatory Rationale (--note)
+          <textarea id="govNote" rows="3" required placeholder="e.g., Positive funding across NEAR/ETH/SOL with wide OU basis and healthy 50/50 margin cushion" autofocus></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button>
+          <button type="submit" class="btn primary" value="confirm" id="govConfirmBtn">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

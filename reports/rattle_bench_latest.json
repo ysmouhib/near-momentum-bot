@@ -1,0 +1,215 @@
+{
+  "generated_utc": "2026-12-22T22:53:45+00:00",
+  "ticks": 1000000,
+  "checksum": "638691f260cca34c",
+  "all_checksums_match": true,
+  "avx2_enabled": true,
+  "runtimes": [
+    {
+      "id": "python_cpython",
+      "label": "Python 3.12 Fixed-Point Reference",
+      "ticks": 1000000,
+      "total_ns": 13372225400,
+      "m_ticks_per_sec": 0.0748,
+      "mean_ns_per_tick": 13372.23,
+      "p50_ns": 12595.9,
+      "p99_ns": 20107.9,
+      "p999_ns": 21627.0,
+      "checksum": "638691f260cca34c",
+      "speedup_vs_python": 1.0
+    },
+    {
+      "id": "nodejs_v8_bigint",
+      "label": "Node.js v26 V8 BigInt Mirror",
+      "ticks": 1000000,
+      "total_ns": 1845841200,
+      "m_ticks_per_sec": 0.5418,
+      "mean_ns_per_tick": 1845.84,
+      "p50_ns": 1652.8,
+      "p99_ns": 3712.8,
+      "p999_ns": 12442.3,
+      "checksum": "638691f260cca34c",
+      "speedup_vs_python": 7.2
+    },
+    {
+      "id": "rattle_plain",
+      "label": "Rattle Variant 0 (Plain Spec-Twin .rt)",
+      "total_ns": 56048538,
+      "m_ticks_per_sec": 17.842,
+      "mean_ns_per_tick": 56.05,
+      "p50_ns": 49.29,
+      "p99_ns": 150.67,
+      "p999_ns": 496.42,
+      "checksum": "638691f260cca34c",
+      "speedup_vs_python": 238.5
+    },
+    {
+      "id": "rattle_fast_soa",
+      "label": "Rattle Variant 1 (Branchless SoA .rt)",
+      "total_ns": 51640273,
+      "m_ticks_per_sec": 19.365,
+      "mean_ns_per_tick": 51.64,
+      "p50_ns": 47.84,
+      "p99_ns": 97.78,
+      "p999_ns": 155.76,
+      "checksum": "638691f260cca34c",
+      "speedup_vs_python": 258.9
+    },
+    {
+      "id": "rattle_simd_avx2",
+      "label": "Rattle Variant 2 (4-Lane AVX2 SIMD .rt)",
+      "total_ns": 44150569,
+      "m_ticks_per_sec": 22.65,
+      "mean_ns_per_tick": 44.15,
+      "p50_ns": 39.53,
+      "p99_ns": 110.8,
+      "p999_ns": 540.86,
+      "checksum": "638691f260cca34c",
+      "speedup_vs_python": 302.8
+    }
+  ],
+  "disasm": {
+    "symbol": "_RNvCs3WxRDUAgBkm_13rattle_kernel19step_arb_simd_4lane",
+    "total_instructions": 314,
+    "avx2_ymm_instruction_count": 80,
+    "top_avx2_ops": [
+      {
+        "op": "vpcmpgtq",
+        "count": 16
+      },
+      {
+        "op": "vpbroadcastq",
+        "count": 9
+      },
+      {
+        "op": "vmovdqu",
+        "count": 8
+      },
+      {
+        "op": "vpandn",
+        "count": 6
+      },
+      {
+        "op": "vpblendvb",
+        "count": 6
+      },
+      {
+        "op": "vpsubq",
+        "count": 6
+      },
+      {
+        "op": "vpaddq",
+        "count": 5
+      },
+      {
+        "op": "vpand",
+        "count": 5
+      },
+      {
+        "op": "vmovups",
+        "count": 4
+      },
+      {
+        "op": "vpxor",
+        "count": 3
+      },
+      {
+        "op": "vmovdqa",
+        "count": 3
+      },
+      {
+        "op": "vpor",
+        "count": 2
+      }
+    ],
+    "excerpt": "1c498:\tc4 62 7d 59 46 18    \tvpbroadcastq ymm8,QWORD PTR [rsi+0x18]\n1c49e:\tc4 42 4d 37 c0       \tvpcmpgtq ymm8,ymm6,ymm8\n1c4a3:\tc5 cd 76 f6          \tvpcmpeqd ymm6,ymm6,ymm6\n1c4a7:\tc5 3d ef c6          \tvpxor  ymm8,ymm8,ymm6\n1c4ab:\tc4 62 6d 37 cb       \tvpcmpgtq ymm9,ymm2,ymm3\n1c4b0:\tc4 41 35 df c8       \tvpandn ymm9,ymm9,ymm8\n1c4b5:\tc4 e3 65 4c da 90    \tvpblendvb ymm3,ymm3,ymm2,ymm9\n1c4bb:\tc5 fd 6f 55 10       \tvmovdqa ymm2,YMMWORD PTR [rbp+0x10]\n1c4c0:\tc4 62 5d 37 cd       \tvpcmpgtq ymm9,ymm4,ymm5\n1c4c5:\tc4 41 35 df c0       \tvpandn ymm8,ymm9,ymm8\n1c4ca:\tc4 e3 55 4c ec 80    \tvpblendvb ymm5,ymm5,ymm4,ymm8\n1c4d0:\tc5 7e 6f 01          \tvmovdqu ymm8,YMMWORD PTR [rcx]\n1c4d4:\tc4 e2 7d 59 26       \tvpbroadcastq ymm4,QWORD PTR [rsi]\n1c4d9:\tc4 62 7d 59 4e 48    \tvpbroadcastq ymm9,QWORD PTR [rsi+0x48]\n1c4df:\tc4 c2 6d 37 d1       \tvpcmpgtq ymm2,ymm2,ymm9\n1c4e4:\tc4 62 7d 59 4e 28    \tvpbroadcastq ymm9,QWORD PTR [rsi+0x28]\n1c4ea:\tc5 d5 d4 db          \tvpaddq ymm3,ymm5,ymm3\n1c4ee:\tc4 e2 7d 59 6e 20    \tvpbroadcastq ymm5,QWORD PTR [rsi+0x20]\n1c4f4:\tc5 b5 d4 c9          \tvpaddq ymm1,ymm9,ymm1\n1c4f8:\tc5 65 d4 cb          \tvpaddq ymm9,ymm3,ymm3\n1c4fc:\tc5 35 d4 c9          \tvpaddq ymm9,ymm9,ymm1\n1c500:\tc4 e2 35 37 cd       \tvpcmpgtq ymm1,ymm9,ymm5\n1c505:\tc5 b5 fb ed          \tvpsubq ymm5,ymm9,ymm5\n1c509:\tc5 f5 db ed          \tvpand  ymm5,ymm1,ymm5\n1c50d:\tc4 e2 3d 37 cc       \tvpcmpgtq ymm1,ymm8,ymm4\n1c512:\tc4 e3 3d 4c cc 10    \tvpblendvb ymm1,ymm8,ymm4,ymm1\n1c51e:\tc4 42 7d 59 c0       \tvpbroadcastq ymm8,xmm8\n1c523:\tc4 e2 7d 37 ed       \tvpcmpgtq ymm5,ymm0,ymm5"
+  },
+  "verification": {
+    "ok": true,
+    "theorem_count": 54,
+    "holes": 0,
+    "axioms": 0,
+    "oantt_modules": 112,
+    "cold_check_ms": 2030,
+    "warm_check_ms": 104,
+    "warm_speedup_x": 19.5,
+    "core_new_ms": 314,
+    "core_proved_ms": 389,
+    "core_both_ms": 705,
+    "hashes_count": 0,
+    "hashes": []
+  },
+  "planted_bugs": {
+    "total_bugs": 6,
+    "rejected_count": 6,
+    "all_rejected": true,
+    "results": [
+      {
+        "id": "BUG_1_CROSSED_GLFT_QUOTES",
+        "kind": "antt",
+        "file": "src/GlftQuotes.antt",
+        "theorem_broken": "glft_quotes_never_cross",
+        "description": "Mutate glft_ask_px from `res_px + half_spread` to `res_px - half_spread` (crossed order book: ask <= bid)",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 914.2,
+        "diagnostic": "src/GlftQuotes.antt: 13 declaration(s) admitted, 1 rejected, 0 with holes; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 51 of the kernel item(s) this session admitted"
+      },
+      {
+        "id": "BUG_2_SINGLE_LEG_FEE_UNDERCOUNT",
+        "kind": "antt",
+        "file": "src/BasisOu.antt",
+        "theorem_broken": "ou_entry_clears_dual_roundtrip_friction",
+        "description": "Charge 1x instead of 2x dual-leg cost in ou_entry_threshold_bps (forgetting unwind leg friction)",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 890.9,
+        "diagnostic": "src/BasisOu.antt: 11 declaration(s) admitted, 1 rejected, 0 with holes; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 47 of the kernel item(s) this session admitted"
+      },
+      {
+        "id": "BUG_3_OVERLEVERED_5X_PERP_SPIKE",
+        "kind": "antt",
+        "file": "src/MarginSafety.antt",
+        "theorem_broken": "short_perp_solvent_under_90pct_spike",
+        "description": "Allow 5x short-perp leverage (`short_notional <= 5 * perp_margin`) while claiming +90% spike solvency",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 1927.6,
+        "diagnostic": "src/MarginSafety.antt: 14 declaration(s) admitted, 1 rejected, 0 with holes; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 653 of the kernel item(s) this session admitted"
+      },
+      {
+        "id": "BUG_4_UNHEDGED_PRICE_SHOCK_LEAK",
+        "kind": "antt",
+        "file": "src/DeltaNeutral.antt",
+        "theorem_broken": "exact_hedge_cancels_price_shock_up",
+        "description": "Under-hedge short Perp leg (`q / 2` instead of `q`) while claiming directional price-shock cancellation",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 609.6,
+        "diagnostic": "src/DeltaNeutral.antt: 6 declaration(s) admitted, 1 rejected, 0 with holes; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 8 of the kernel item(s) this session admitted"
+      },
+      {
+        "id": "BUG_5_NON_COMMUTATIVE_CUBICAL_FILLS",
+        "kind": "antt",
+        "file": "src/CubicalFills.antt",
+        "theorem_broken": "swap_fills (HIT path boundary)",
+        "description": "Introduce order-dependent fee surcharge (`a.fee_units + a.fee_units`) breaking Cartesian cubical path constructor `swap_fills`",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 836.2,
+        "diagnostic": "src/CubicalFills.antt: 11 declaration(s) admitted, 2 rejected, 0 with holes; native code enabled (nat: \"native-extensions\" in the project file): it answered in none of the checks by which this session admitted an item | src/CubicalFills.antt:47:3: BoundaryMismatch: in `batch_fee_"
+      },
+      {
+        "id": "BUG_6_DROPPED_LINEAR_HEDGE_TICKET",
+        "kind": "rattle_linear",
+        "file": "rattle_core/crate/src/lib.rt",
+        "theorem_broken": "Linear HedgeTicket (#![deny(unused_must_use)])",
+        "description": "Open a Spot leg without consuming the linear HedgeTicket via complete_perp_hedge (unhedged directional leak)",
+        "rejected": true,
+        "returncode": 1,
+        "elapsed_ms": 1020.4,
+        "diagnostic": "error: unused `HedgeTicket` in tuple element 1 that must be used | 3 | #![deny(unused_must_use)] | error: aborting due to 1 previous error"
+      }
+    ]
+  }
+}

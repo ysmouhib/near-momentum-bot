@@ -1,0 +1,194 @@
+-- Trend Rider 3-state Kill-Switch Risk Overlay State Machine.
+-- Formalizes ARMED / DISARMED / STOPPED permissions, UTC daily loss halt,
+-- HWM half-size hysteresis (-5% on, -3% clear), -10% full stop with re-arm
+-- anchor (rearm_peak), and post-arm transition cooldown.
+--
+-- All thresholds are expressed as keep_bps = 10000 - loss_bps so all drawdown
+-- checks use exact integer cross-multiplication with zero floating-point drift.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true, not, ◌&&◌
+from std.Path use ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE, max_n, min_n
+
+pub data Mode : Type 0 where
+  Disarmed : Mode
+  Armed : Mode
+  Stopped : Mode
+
+pub record OverlayCfg : Type 0 where
+  pub daily_halt_keep_bps : ℕ     -- 9800 = -2% UTC daily halt
+  pub half_on_keep_bps : ℕ        -- 9500 = -5% HWM half-size trigger
+  pub half_clear_keep_bps : ℕ     -- 9700 = -3% HWM half-size hysteresis clear
+  pub full_stop_keep_bps : ℕ      -- 9000 = -10% HWM/rearm_peak full stop
+  pub cooldown_trades : ℕ         -- 3 trades at transition_mult after each arm
+  pub tier_mult_bps : ℕ           -- 5000 = 0.5x
+  pub transition_mult_bps : ℕ     -- 5000 = 0.5x
+  pub min_mult_bps : ℕ            -- 2500 = 0.25x floor
+
+pub record OverlaySt : Type 0 where
+  pub mode : Mode
+  pub hwm : ℕ
+  pub has_rearm_peak : Bool
+  pub rearm_peak : ℕ
+  pub day_id : ℕ
+  pub day_start_eq : ℕ
+  pub halted_day : Bool
+  pub half_tier : Bool
+  pub cooldown_left : ℕ
+
+abbrev pub is_armed : Mode → Bool
+is_armed Disarmed = false
+is_armed Armed = true
+is_armed Stopped = false
+
+abbrev pub is_stopped : Mode → Bool
+is_stopped Disarmed = false
+is_stopped Armed = false
+is_stopped Stopped = true
+
+-- Human arm call: transitions to Armed, sets cooldown, clears daily halt,
+-- and if leaving Stopped sets rearm_peak anchor to 0 (anchored on next evaluate).
+abbrev pub overlay_arm : OverlaySt → OverlayCfg → OverlaySt
+overlay_arm st cfg = elim st.mode [
+  | Armed ↦ st
+  | Disarmed ↦ record st {
+      mode = Armed;
+      cooldown_left = cfg.cooldown_trades;
+      halted_day = false;
+    }
+  | Stopped ↦ record st {
+      mode = Armed;
+      cooldown_left = cfg.cooldown_trades;
+      halted_day = false;
+      has_rearm_peak = true;
+      rearm_peak = 0;
+    }
+]
+
+-- Human disarm call: blocks new entries only (never flattens open position).
+-- Leaving Stopped also re-anchors rearm_peak so Stopped -> Disarm -> Arm works.
+abbrev pub overlay_disarm : OverlaySt → OverlaySt
+overlay_disarm st = elim st.mode [
+  | Disarmed ↦ st
+  | Armed ↦ record st { mode = Disarmed }
+  | Stopped ↦ record st {
+      mode = Disarmed;
+      has_rearm_peak = true;
+      rearm_peak = 0;
+    }
+]
+
+-- Decrement post-arm transition cooldown on trade close.
+abbrev pub on_trade_closed : OverlaySt → OverlaySt
+on_trade_closed st = record st { cooldown_left = st.cooldown_left - 1 }
+
+-- Pure bar/cycle kill-switch evaluation.
+abbrev pub overlay_evaluate : OverlaySt → OverlayCfg → ℕ → ℕ → OverlaySt
+overlay_evaluate st cfg eq day =
+  let same_day = eqb day st.day_id in
+  let day_id1 = cond same_day st.day_id day in
+  let day_start1 = cond same_day st.day_start_eq eq in
+  let halted0 = cond same_day st.halted_day false in
+  let hwm1 = max_n st.hwm eq in
+  let rp_cand = max_n st.rearm_peak eq in
+  let keep_rp = st.has_rearm_peak && ltb rp_cand hwm1 in
+  let rp1 = cond keep_rp rp_cand 0 in
+  let stop_ref = cond keep_rp rp1 hwm1 in
+  let base_st = record st {
+      hwm = hwm1;
+      has_rearm_peak = keep_rp;
+      rearm_peak = rp1;
+      day_id = day_id1;
+      day_start_eq = day_start1;
+      halted_day = halted0;
+    } in
+  elim st.mode [
+    | Stopped ↦ base_st
+    | Disarmed ↦
+        let trip_stop = ltb 0 stop_ref && leb (eq * BPS_SCALE) (stop_ref * cfg.full_stop_keep_bps) in
+        cond trip_stop
+          (record base_st { mode = Stopped; half_tier = false })
+          (let trip_day = ltb 0 day_start1 && leb (eq * BPS_SCALE) (day_start1 * cfg.daily_halt_keep_bps) in
+           let halted1 = cond trip_day true halted0 in
+           let half1 = cond st.half_tier
+             (cond (ltb (hwm1 * cfg.half_clear_keep_bps) (eq * BPS_SCALE)) false true)
+             (cond (ltb 0 hwm1 && leb (eq * BPS_SCALE) (hwm1 * cfg.half_on_keep_bps)) true false) in
+           record base_st { halted_day = halted1; half_tier = half1 })
+    | Armed ↦
+        let trip_stop = ltb 0 stop_ref && leb (eq * BPS_SCALE) (stop_ref * cfg.full_stop_keep_bps) in
+        cond trip_stop
+          (record base_st { mode = Stopped; half_tier = false })
+          (let trip_day = ltb 0 day_start1 && leb (eq * BPS_SCALE) (day_start1 * cfg.daily_halt_keep_bps) in
+           let halted1 = cond trip_day true halted0 in
+           let half1 = cond st.half_tier
+             (cond (ltb (hwm1 * cfg.half_clear_keep_bps) (eq * BPS_SCALE)) false true)
+             (cond (ltb 0 hwm1 && leb (eq * BPS_SCALE) (hwm1 * cfg.half_on_keep_bps)) true false) in
+           record base_st { halted_day = halted1; half_tier = half1 })
+  ]
+
+-- Permission predicates & composed multiplier (tier x cooldown, floored at min_mult).
+abbrev pub can_enter : OverlaySt → Bool → Bool
+can_enter st armed_bar = is_armed st.mode && not st.halted_day && armed_bar
+
+abbrev pub should_flatten : OverlaySt → Bool
+should_flatten st = is_stopped st.mode
+
+abbrev pub size_mult_bps : OverlaySt → OverlayCfg → ℕ
+size_mult_bps st cfg =
+  let m1 = cond st.half_tier cfg.tier_mult_bps BPS_SCALE in
+  let m2 = cond (ltb 0 st.cooldown_left) ((m1 * cfg.transition_mult_bps) / BPS_SCALE) m1 in
+  min_n BPS_SCALE (max_n m2 cfg.min_mult_bps)
+
+-- ============================================================================
+-- Machine-Checked Risk-Overlay Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: A DISARMED bot can NEVER enter a new position.
+pub disarmed_blocks_entry : (st : OverlaySt) (ab : Bool) →
+  st.mode ≡ Disarmed → can_enter st ab ≡ false
+disarmed_blocks_entry st ab h = grind h
+
+-- Theorem 2: A STOPPED bot can NEVER enter a new position.
+pub stopped_blocks_entry : (st : OverlaySt) (ab : Bool) →
+  st.mode ≡ Stopped → can_enter st ab ≡ false
+stopped_blocks_entry st ab h = grind h
+
+-- Theorem 3: STOPPED forces flatten.
+pub stopped_forces_flatten : (st : OverlaySt) →
+  st.mode ≡ Stopped → should_flatten st ≡ true
+stopped_forces_flatten st h = grind h
+
+-- Theorem 4: STOPPED Lockdown — no sequence of market ticks can leave STOPPED
+-- without an explicit human arm/disarm call.
+pub stopped_persists_under_evaluate : (st : OverlaySt) (cfg : OverlayCfg) (eq day : ℕ) →
+  st.mode ≡ Stopped → (overlay_evaluate st cfg eq day).mode ≡ Stopped
+stopped_persists_under_evaluate st cfg eq day h = grind h
+
+-- Theorem 5: Post-STOPPED Re-Arm Stickiness.
+-- Re-arming from STOPPED re-anchors rearm_peak at eq so the very next evaluation
+-- at unchanged equity eq > 0 stays Armed instead of re-stopping immediately!
+pub rearm_from_stopped_sticks : (st : OverlaySt) (cfg : OverlayCfg) (eq day : ℕ) →
+  st.mode ≡ Stopped → 0 < eq → cfg.full_stop_keep_bps < BPS_SCALE →
+  (overlay_evaluate (overlay_arm st cfg) cfg eq day).mode ≡ Armed
+rearm_from_stopped_sticks st cfg eq day hm heq hcfg = grind (hm, heq, hcfg)
+
+-- Theorem 6: Half-Size Tier Hysteresis Non-Flapping.
+-- Strictly inside (-5%, -3%], evaluate never flips half_tier when full_stop is not tripped.
+pub half_tier_hysteresis_stable : (st : OverlaySt) (cfg : OverlayCfg) (eq day : ℕ) →
+  st.mode ≡ Armed →
+  st.has_rearm_peak ≡ false →
+  eq ≤ st.hwm →
+  0 < st.hwm →
+  st.hwm * cfg.full_stop_keep_bps < eq * BPS_SCALE →
+  st.hwm * cfg.half_on_keep_bps < eq * BPS_SCALE →
+  eq * BPS_SCALE ≤ st.hwm * cfg.half_clear_keep_bps →
+  (overlay_evaluate st cfg eq day).half_tier ≡ st.half_tier
+half_tier_hysteresis_stable st cfg eq day hm hrp hle hpos hfs hon hcl =
+  grind (hm, hrp, hle, hpos, hfs, hon, hcl)
+
+-- Theorem 7: Size multiplier is always bounded above by 100% (10000 bps).
+pub size_mult_bounded : (st : OverlaySt) (cfg : OverlayCfg) →
+  size_mult_bps st cfg ≤ BPS_SCALE
+size_mult_bounded st cfg = grind

@@ -1,0 +1,180 @@
+-- Dual-Wallet Collateral Conservation, Short-Perp +90% Spike Liquidation Immunity,
+-- and Single-Bar Delta-Neutral OU + GLFT Arbitrage Accounting Kernel.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from native.List use length, take
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE, min_n, select_exec_cost_bps, trade_cost_units
+from near_rattle_specs.Execution use gp_next_bounded, gp_next_weight_bps, turnover_bps
+from near_rattle_specs.Accounting use apply_bar_mtm
+from near_rattle_specs.BasisOu use ou_entry_threshold_bps, ou_exit_threshold_bps, ou_next_target_bps
+
+-- Rebalance USD collateral from Spot wallet to USD-M Perp Margin wallet.
+abbrev pub rebalance_spot_to_perp : ℕ → ℕ → ℕ → ℕ × ℕ
+rebalance_spot_to_perp spot_usd perp_usd xfer =
+  let amt = min_n spot_usd xfer in
+  (spot_usd - amt, perp_usd + amt)
+
+-- Remaining Perp Margin equity after an instantaneous upward price shock
+-- parameterized by price_mult_bps (e.g. 19000 = +90% spike, 10000 = unchanged).
+abbrev pub perp_equity_after_spike : ℕ → ℕ → ℕ → ℕ
+perp_equity_after_spike perp_margin short_notional price_mult_bps =
+  let loss = (short_notional * (price_mult_bps - BPS_SCALE)) / BPS_SCALE in
+  perp_margin - loss
+
+-- Exchange maintenance margin requirement after price shock:
+--   maint = floor(short_notional * price_mult_bps * mmr_bps / 10^8)
+abbrev pub perp_maint_margin_req : ℕ → ℕ → ℕ → ℕ
+perp_maint_margin_req short_notional price_mult_bps mmr_bps =
+  (short_notional * price_mult_bps * mmr_bps) / 100000000
+
+-- ============================================================================
+-- Verified Delta-Neutral OU Basis + GLFT + Margin Guard Single-Bar Step
+-- ============================================================================
+
+pub record ArbCfg : Type 0 where
+  pub max_weight_bps : ℕ
+  pub trade_rate_bps : ℕ
+  pub band_bps : ℕ
+  pub max_passive_urgency_bps : ℕ
+  pub hysteresis_bps : ℕ
+  pub safety_bps : ℕ
+  pub min_fund_offset : ℕ
+  pub unwind_fund_floor : ℕ
+  pub mmr_bps : ℕ
+  pub max_spike_mult_bps : ℕ
+
+pub record ArbBar : Type 0 where
+  pub expected_edge_bps : ℕ
+  pub z_sigma_bps : ℕ
+  pub spot_maker_bps : ℕ
+  pub spot_taker_bps : ℕ
+  pub perp_maker_bps : ℕ
+  pub perp_taker_bps : ℕ
+  pub urgency_bps : ℕ
+  pub basis_pnl_offset_bps : ℕ      -- 10000 + signed basis convergence bps
+  pub funding_event_offset_bps : ℕ  -- 10000 on non-event bars; 10000 + settled 8h funding bps on event
+  pub signal_fund_offset_bps : ℕ    -- 10000 + causal trailing funding bps
+  pub price_spike_mult_bps : ℕ      -- 10000 * (bar_high / bar_open)
+
+pub record ArbState : Type 0 where
+  pub equity : ℕ                    -- scaled by 1_000_000
+  pub weight_bps : ℕ                -- active hedged notional weight in [0, max_weight_bps]
+  pub perp_margin_bps : ℕ           -- share of equity held on perp margin (e.g. 5000 = 50%)
+
+pub record ArbStepOut : Type 0 where
+  pub equity_after : ℕ
+  pub weight_after_bps : ℕ
+  pub turnover : ℕ
+  pub dual_exec_cost_bps : ℕ
+  pub fee_units : ℕ
+  pub margin_safe : ℕ               -- 1 = normal, 0 = emergency margin guard triggered
+
+abbrev pub step_arb_bar : ArbCfg → ArbState → ArbBar → ArbState × ArbStepOut
+step_arb_bar cfg st bar =
+  let spot_c = select_exec_cost_bps bar.urgency_bps cfg.max_passive_urgency_bps bar.spot_maker_bps bar.spot_taker_bps in
+  let perp_c = select_exec_cost_bps bar.urgency_bps cfg.max_passive_urgency_bps bar.perp_maker_bps bar.perp_taker_bps in
+  let dual_c = spot_c + perp_c in
+  let entry_t = ou_entry_threshold_bps spot_c perp_c cfg.safety_bps bar.z_sigma_bps in
+  let exit_t = ou_exit_threshold_bps entry_t cfg.hysteresis_bps in
+  let raw_aim = ou_next_target_bps st.weight_bps cfg.max_weight_bps bar.expected_edge_bps entry_t exit_t bar.signal_fund_offset_bps cfg.min_fund_offset cfg.unwind_fund_floor in
+  let is_safe = leb bar.price_spike_mult_bps cfg.max_spike_mult_bps in
+  let eff_aim = cond is_safe raw_aim 0 in
+  let w_next = gp_next_weight_bps st.weight_bps eff_aim cfg.band_bps cfg.trade_rate_bps cfg.max_weight_bps in
+  let turn = turnover_bps st.weight_bps w_next in
+  let fee = trade_cost_units st.equity turn dual_c in
+  let eq_next = apply_bar_mtm st.equity w_next turn dual_c bar.basis_pnl_offset_bps bar.funding_event_offset_bps in
+  let st_next : ArbState = record st { equity = eq_next; weight_bps = w_next } in
+  let out : ArbStepOut = record {
+      equity_after = eq_next;
+      weight_after_bps = w_next;
+      turnover = turn;
+      dual_exec_cost_bps = dual_c;
+      fee_units = fee;
+      margin_safe = cond is_safe 1 0;
+    } in
+  (st_next, out)
+
+pub run_arb_trace : ArbCfg → ArbState → List ArbBar → List ArbStepOut
+run_arb_trace _ _ [] = []
+run_arb_trace cfg st (b ∷ bs) =
+  let r = step_arb_bar cfg st b in
+  r.1 ∷ run_arb_trace cfg r.0 bs
+
+-- ============================================================================
+-- Machine-Checked Collateral, Liquidation & Causality Theorems (Zero Holes)
+-- ============================================================================
+
+-- Theorem 1: Spot <-> Perp Collateral Rebalance Conserves Total Equity Exactly.
+pub collateral_transfer_conserves_equity : (spot_usd perp_usd xfer : ℕ) →
+  let r = rebalance_spot_to_perp spot_usd perp_usd xfer in
+  r.0 + r.1 ≡ spot_usd + perp_usd
+collateral_transfer_conserves_equity spot_usd perp_usd xfer = grind
+
+-- Theorem 2: +90% Instant Price-Spike Short-Perp Solvency Proof.
+-- At <= 1x short-perp leverage (short_notional <= perp_margin, i.e. 50/50 split)
+-- and <= 5% maintenance margin (mmr_bps <= 500), an instantaneous price spike
+-- up to 1.90x (+90%) NEVER triggers liquidation!
+pub short_perp_solvent_under_90pct_spike : (perp_margin short_notional pm mmr : ℕ) →
+  short_notional ≤ perp_margin →
+  BPS_SCALE ≤ pm → pm ≤ 19000 →
+  mmr ≤ 500 →
+  perp_maint_margin_req short_notional pm mmr ≤
+    perp_equity_after_spike perp_margin short_notional pm
+short_perp_solvent_under_90pct_spike perp_margin short_notional pm mmr hlev hlo hhi hmmr =
+  let hloss : (short_notional * (pm - BPS_SCALE)) / BPS_SCALE ≤ (short_notional * 9000) / BPS_SCALE =
+    grind (hlo, hhi) in
+  let hreq : (short_notional * pm * mmr) / 100000000 ≤ (short_notional * 19000 * 500) / 100000000 =
+    grind (hhi, hmmr) in
+  let hcmp : (short_notional * 19000 * 500) / 100000000 + (short_notional * 9000) / BPS_SCALE ≤ short_notional =
+    grind in
+  omega (hlev, hloss, hreq, hcmp)
+
+-- Theorem 3: Strict Positive Margin Surplus Buffer Under +90% Spike (perp_margin >= 200).
+pub short_perp_strict_surplus_under_90pct_spike : (perp_margin short_notional pm mmr : ℕ) →
+  200 ≤ perp_margin →
+  short_notional ≤ perp_margin →
+  BPS_SCALE ≤ pm → pm ≤ 19000 →
+  mmr ≤ 500 →
+  perp_maint_margin_req short_notional pm mmr <
+    perp_equity_after_spike perp_margin short_notional pm
+short_perp_strict_surplus_under_90pct_spike perp_margin short_notional pm mmr hmin hlev hlo hhi hmmr =
+  let hloss : (short_notional * (pm - BPS_SCALE)) / BPS_SCALE ≤ (short_notional * 9000) / BPS_SCALE =
+    grind (hlo, hhi) in
+  let hreq : (short_notional * pm * mmr) / 100000000 ≤ (short_notional * 19000 * 500) / 100000000 =
+    grind (hhi, hmmr) in
+  let hcmp : (short_notional * 19000 * 500) / 100000000 + (short_notional * 9000) / BPS_SCALE + 1 ≤ perp_margin =
+    grind (hmin, hlev) in
+  omega (hloss, hreq, hcmp)
+
+-- Theorem 4: Lower Short Notional Monotonically Reduces Maintenance Margin Requirement.
+pub lower_notional_lowers_maint_margin : (n1 n2 pm mmr : ℕ) →
+  n1 ≤ n2 →
+  perp_maint_margin_req n1 pm mmr ≤ perp_maint_margin_req n2 pm mmr
+lower_notional_lowers_maint_margin n1 n2 pm mmr h = grind h
+
+-- Theorem 5: Arbitrage Step Weight Hard Bound.
+pub arb_step_weight_bounded : (cfg : ArbCfg) (st : ArbState) (bar : ArbBar) →
+  (step_arb_bar cfg st bar).1.weight_after_bps ≤ cfg.max_weight_bps
+arb_step_weight_bounded cfg st bar =
+  let spot_c = select_exec_cost_bps bar.urgency_bps cfg.max_passive_urgency_bps bar.spot_maker_bps bar.spot_taker_bps in
+  let perp_c = select_exec_cost_bps bar.urgency_bps cfg.max_passive_urgency_bps bar.perp_maker_bps bar.perp_taker_bps in
+  let entry_t = ou_entry_threshold_bps spot_c perp_c cfg.safety_bps bar.z_sigma_bps in
+  let exit_t = ou_exit_threshold_bps entry_t cfg.hysteresis_bps in
+  let raw_aim = ou_next_target_bps st.weight_bps cfg.max_weight_bps bar.expected_edge_bps entry_t exit_t bar.signal_fund_offset_bps cfg.min_fund_offset cfg.unwind_fund_floor in
+  let is_safe = leb bar.price_spike_mult_bps cfg.max_spike_mult_bps in
+  let eff_aim = cond is_safe raw_aim 0 in
+  gp_next_bounded st.weight_bps eff_aim cfg.band_bps cfg.trade_rate_bps cfg.max_weight_bps
+
+-- Theorem 6: Strict Prefix Causality (Zero Look-Ahead) on Arbitrage Trace Fold.
+pub arb_trace_causal_prefix : (cfg : ArbCfg) (st : ArbState) (xs ys : List ArbBar) →
+  take (length xs) (run_arb_trace cfg st (xs ++ ys)) ≡ run_arb_trace cfg st xs
+unfolding run_arb_trace
+arb_trace_causal_prefix _ _ [] _ = refl
+arb_trace_causal_prefix cfg st (x ∷ xs) ys =
+  let r = step_arb_bar cfg st x in
+  ap (λ tail. r.1 ∷ tail) (arb_trace_causal_prefix cfg r.0 xs ys)

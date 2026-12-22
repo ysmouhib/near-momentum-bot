@@ -1,0 +1,290 @@
+{
+  "symbol": "ETHUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "ETHUSDT-1h-2025-06.zip",
+      "sha256": "780788805b48a094886590d939ef45372db2ee053aa5d464f8e135121df2b8eb",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-07.zip",
+      "sha256": "d5c4c2482004a49b479ff5bfbdb885b25035ace24e5f95edd8057507718df366",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-08.zip",
+      "sha256": "1ebdd24f8e1df5369518b721fdb0bfaaca9892ae71499b82783194573f804cad",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-09.zip",
+      "sha256": "f83ffff284b408574a4571e83fabc5c641e20edc71818912541cc38ec7e1be43",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-10.zip",
+      "sha256": "f3668059619d772ae8f7167d82666dcc6e2f88f17e6fd66a4a8098c9cd8ba042",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-11.zip",
+      "sha256": "3c0171cdd5eef1ece36c818ace3a07cc48e331cb9d991488a8db917bc496b78d",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-12.zip",
+      "sha256": "7a7a35ce7b9be9bafa0a00c47370acc57a48329a3289c21cb19f1185f6430fdb",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-01.zip",
+      "sha256": "eb060da7fb1adc65c7999f7d1f4f3b004edf2335311bb32d05a86f9577c21106",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-02.zip",
+      "sha256": "8c8c6e664688497711832add90349b8617caf7e8892f085e97fe4290989fe78b",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-03.zip",
+      "sha256": "0bf4dc37f2b201a8891f63dd76164742ed7d4fa24c24065a2e7709f34488ff74",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-04.zip",
+      "sha256": "46d62ed100717d8195bce4c07a41dc7606f41abc491ca71f9bfe653d2b92bfc0",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-05.zip",
+      "sha256": "8c4cef22ad7046183621f1a41155e91301780a3c9f377d7770763027b08e2462",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-06.zip",
+      "sha256": "e24954ab4ada9dc5f6bbf9ac30275d459a5729fb522f045f627296b4ad7ee985",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-07.zip",
+      "sha256": "5e8c974c008689943b473ccc5890707d0c2cd0b7e71bdb28c0ad65a87abde338",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-08.zip",
+      "sha256": "ebac99df5b1d9c84c56ea8f7a86daf09bcb43f8fdbded0049fec5205ab977dcc",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-09.zip",
+      "sha256": "04a3deb832f99c5f4e961c28baa4c6856b1f1cc5a7d887068aafeed6a717f4ac",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-10.zip",
+      "sha256": "1d89c6824d40f6a14f25df6e5a6a3e7f0710990f60c219d78b934446d44ce398",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-11.zip",
+      "sha256": "78558bba89323c271cf621ae3105d0649cf25416f7ebea7425d4928714c20f8e",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "ETHUSDT-1h-2025-06.zip",
+      "sha256": "45763ee27ad110703c6f71d9ec80711de151b8211b14ad98cc978c4d5ede82ce",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-07.zip",
+      "sha256": "e9c3dcdc09de72386d465800c665169c9bb011f35d350f9ba9bc7b4d7a69876a",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-08.zip",
+      "sha256": "51e3ca163e71691ebb43b55d32698fc5c25506ee2e663a195d8e5863194908c2",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-09.zip",
+      "sha256": "9bab9763c1cb2514df907fe6e746405428c6b92cbba12ff987e4820b2a8726f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-10.zip",
+      "sha256": "6c51ad0250f4174431c659a3c78f604be087e844c6357e5feb48ba66e6bb1862",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-11.zip",
+      "sha256": "4b5622c5a4021b1a0bbd2d1fa754bb9d13f16b996d79b153b423bce0ec154f26",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2025-12.zip",
+      "sha256": "80080e1303ab2c291e53103d703b5364ef7a3da36dff5eaf45044cca74e764ca",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-01.zip",
+      "sha256": "d710e68cf0dc90759814647dff64be482b4ddd05bf332adb73126885cb2979d7",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-02.zip",
+      "sha256": "97a6c569361290917a525d54d5f964af1642dc2d281e162834b4685157016540",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-03.zip",
+      "sha256": "9ec5e28db1e0cf093d5c756b85329b43db730d6f95d6ed142a9717044b1423c2",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-04.zip",
+      "sha256": "b72f5a102bd468d1e3d0c3b88619f1354a29e81616f9a55935d2e00837958e4b",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-05.zip",
+      "sha256": "5353c7cd71f610eca5a58824606ba1016efe34ea62fd6e6cd4b7be4b99277915",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-06.zip",
+      "sha256": "138bcb6c7c8be4c5bdd8048fa417be551fbeffe4024f64e5bef5ed30d3069d8c",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-07.zip",
+      "sha256": "2036043c65c50a1d9c817db4c93db0c97366851d7cc972efb8c5e951cb3b5cdd",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-08.zip",
+      "sha256": "52ede96e424bdc696b4b7a30aa4f2f56cd32e58c6598400f25f7b3a8dc6cf50a",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-09.zip",
+      "sha256": "f4331baae4c38dea1c123836808f3353473cc28e6c434ef38669698ae79599fc",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-10.zip",
+      "sha256": "ead58fea8a5e4a3f173818428b7e32f0bacfda035896b96fd13a25f0823d5ff5",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-1h-2026-11.zip",
+      "sha256": "6db354560bd588097a94b01c3053e9f51c90f1ee65d766d3ec7127ea25ae3f22",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "ETHUSDT-fundingRate-2025-06.zip",
+      "sha256": "ae7ca242249ca3df06d1222a0c264fe83b18c4b2c19fe656e864f7d081d5e198",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-07.zip",
+      "sha256": "5f2d840c5669ca946529c33f6df32433c5d0cd973eb4adfd40459270c460e7f8",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-08.zip",
+      "sha256": "c3fca21c71afb4962e89f8e3d84afe5832019ed8f570ee7c7c299f2436a28b62",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-09.zip",
+      "sha256": "2fa09df245aadc73cf43f837a72c3009fcd7d10c8c4e3db48b2d1021c331841a",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-10.zip",
+      "sha256": "1ae86c5fb1f15d8792906b746cc7598ebe7e6e7194b74501db79c874e37d7e14",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-11.zip",
+      "sha256": "a3a8abb219373ec1e02e8d1a47015665d180d6130cfe1df71d2fa8fc9de59e59",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2025-12.zip",
+      "sha256": "ef9e84f53a5fa07702958c8700077c8be0a90ec8b3e25110f5611109c3c0090c",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-01.zip",
+      "sha256": "830cf7797ea6ecdc554ac2d9047a141df1a6a544f4ea58e7028227930462b139",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-02.zip",
+      "sha256": "e445f00c81a7fa8361d99b3660f24b4f58e5d952fe301d70bbc72c319bc01a77",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-03.zip",
+      "sha256": "9f5625846c503a1e94fcdecd2deb37dc8852e341add353fa48c2b9a0cc70df6a",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-04.zip",
+      "sha256": "86160f455478a8b262d96d1516f583355e6e0cec7beeb5784e69dda76f599e98",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-05.zip",
+      "sha256": "ff926ad3fc48493c26c85af16620b19c695cc1854faa1e7f0ea2ab9fdafc2084",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-06.zip",
+      "sha256": "cc6fb028a811bc423b711f6b89de067bf92a2eda61303e1ce0b219b5d3210e47",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-07.zip",
+      "sha256": "ece7f6c64d0e45fbd64929dec40bae525fe365381046e367de5ca0827bc623d3",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-08.zip",
+      "sha256": "8b843307038b3aedf725b1342003cce39f9526451ed92f407ca80bc637487839",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-09.zip",
+      "sha256": "d1916b9181cf3507ad5a6522ac6587cd84a424941f1a2132ab887f768b5dd4de",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-10.zip",
+      "sha256": "3aa5114f2e35dfd597354417de9bdb4622bf41e91e667169bd5366e6246e85bc",
+      "sha256_verified": true
+    },
+    {
+      "name": "ETHUSDT-fundingRate-2026-11.zip",
+      "sha256": "6ae184c75e02e5f3e58daa7d540d83a1dcbd56cc029d89070dc03830b2bc51bd",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

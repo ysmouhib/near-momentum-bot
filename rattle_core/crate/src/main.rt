@@ -1,0 +1,654 @@
+// CLI driver for the Rattle fixed-point execution & delta-neutral arbitrage kernel.
+// Supports:
+//   --mode self-test       : runs invariant checks + linear HedgeTicket + 10k-tick 3-variant fuzz parity
+//   --mode parity-vectors  : prints JSON matching all 22 vectors in ParityVectors.antt
+//   --mode batch-csv       : v1 SimBar CSV trace
+//   --mode arb-batch-csv   : v2 ArbBar delta-neutral CSV trace
+//   --mode bench           : 1,000,000-tick benchmark across Plain, Fast SoA, and 4-Lane AVX2 SIMD
+
+#![targets("x86_64-linux")]
+
+use std::io::{self, BufRead};
+use std::time::Instant;
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let mut mode = String::from("parity-vectors");
+    let mut ticks: usize = 1_000_000;
+    let mut i: usize = 1;
+    while i < args.len() {
+        if args[i] == "--mode" && i + 1 < args.len() {
+            mode = args[i + 1].clone();
+            i += 2;
+        } else if args[i] == "--ticks" && i + 1 < args.len() {
+            ticks = args[i + 1].parse::<usize>().unwrap_or(1_000_000);
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    if mode == "self-test" {
+        run_self_test();
+        println!("RATTLE_KERNEL_SELF_TEST_OK");
+    } else if mode == "parity-vectors" {
+        print_parity_vectors();
+    } else if mode == "batch-csv" {
+        run_batch_csv();
+    } else if mode == "arb-batch-csv" {
+        run_arb_batch_csv();
+    } else if mode == "bench" {
+        run_benchmark(ticks);
+    } else {
+        eprintln!("unknown mode: {}", mode);
+        std::process::exit(2);
+    }
+}
+
+#[unconfined]
+fn default_ocfg() -> OverlayCfg {
+    OverlayCfg {
+        daily_halt_keep_bps: 9800,
+        half_on_keep_bps: 9500,
+        half_clear_keep_bps: 9700,
+        full_stop_keep_bps: 9000,
+        cooldown_trades: 3,
+        tier_mult_bps: 5000,
+        transition_mult_bps: 5000,
+        min_mult_bps: 2500,
+    }
+}
+
+#[unconfined]
+fn init_ov() -> OverlaySt {
+    OverlaySt {
+        mode: Mode::Armed,
+        hwm: 1_000_000,
+        has_rearm_peak: false,
+        rearm_peak: 0,
+        day_id: 1,
+        day_start_eq: 1_000_000,
+        halted_day: false,
+        half_tier: false,
+        cooldown_left: 0,
+    }
+}
+
+#[unconfined]
+fn default_ecfg() -> ExecCfg {
+    ExecCfg {
+        max_weight_bps: 10_000,
+        min_weight_bps: 400,
+        trade_rate_bps: 5500,
+        max_passive_urgency_bps: 6500,
+    }
+}
+
+#[unconfined]
+fn default_arb_cfg() -> ArbCfg {
+    ArbCfg {
+        max_weight_bps: 4500,
+        trade_rate_bps: 7500,
+        band_bps: 200,
+        max_passive_urgency_bps: 6500,
+        hysteresis_bps: 6,
+        safety_bps: 4,
+        min_fund_offset: 9995,
+        unwind_fund_floor: 9975,
+        mmr_bps: 500,
+        max_spike_mult_bps: 18000,
+    }
+}
+
+#[inline(always)]
+fn xorshift64star(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *state = x;
+    x.wrapping_mul(0x2545F4914F6CDD1D)
+}
+
+#[unconfined]
+fn generate_bench_batch(n_asset_ticks: usize) -> ArbSoaBatch {
+    let mut rng: u64 = 0x9E3779B97F4A7C15;
+    let mut batch = ArbSoaBatch {
+        expected_edge_bps: Vec::with_capacity(n_asset_ticks),
+        z_sigma_bps: Vec::with_capacity(n_asset_ticks),
+        spot_maker_bps: Vec::with_capacity(n_asset_ticks),
+        spot_taker_bps: Vec::with_capacity(n_asset_ticks),
+        perp_maker_bps: Vec::with_capacity(n_asset_ticks),
+        perp_taker_bps: Vec::with_capacity(n_asset_ticks),
+        urgency_bps: Vec::with_capacity(n_asset_ticks),
+        basis_pnl_offset_bps: Vec::with_capacity(n_asset_ticks),
+        funding_event_offset_bps: Vec::with_capacity(n_asset_ticks),
+        signal_fund_offset_bps: Vec::with_capacity(n_asset_ticks),
+        price_spike_mult_bps: Vec::with_capacity(n_asset_ticks),
+    };
+    let mut i: usize = 0;
+    while i < n_asset_ticks {
+        let r1 = xorshift64star(&mut rng);
+        let r2 = xorshift64star(&mut rng);
+        let edge = 8 + (r1 % 48);
+        let zsig = 4 + ((r1 >> 8) % 12);
+        let smk = 2 + ((r1 >> 16) % 4);
+        let stk = 9 + ((r1 >> 20) % 6);
+        let pmk = 2 + ((r1 >> 24) % 3);
+        let ptk = 5 + ((r1 >> 28) % 5);
+        let urg = 1500 + ((r1 >> 32) % 7500);
+        let basis_off = 9985 + ((r2) % 33);
+        let is_fund = ((i >> 2) % 8) == 0;
+        let fund_ev = if is_fund { 9997 + ((r2 >> 10) % 9) } else { 10000 };
+        let sig_f = 9970 + ((r2 >> 18) % 40);
+        let spike = if ((r2 >> 30) % 512) == 0 { 18400 } else { 10000 + ((r2 >> 36) % 300) };
+
+        batch.expected_edge_bps.push(edge);
+        batch.z_sigma_bps.push(zsig);
+        batch.spot_maker_bps.push(smk);
+        batch.spot_taker_bps.push(stk);
+        batch.perp_maker_bps.push(pmk);
+        batch.perp_taker_bps.push(ptk);
+        batch.urgency_bps.push(urg);
+        batch.basis_pnl_offset_bps.push(basis_off);
+        batch.funding_event_offset_bps.push(fund_ev);
+        batch.signal_fund_offset_bps.push(sig_f);
+        batch.price_spike_mult_bps.push(spike);
+        i += 1;
+    }
+    batch
+}
+
+#[unconfined]
+fn run_arb_plain_4asset(
+    cfg: &ArbCfg,
+    equities: &mut [u64; 4],
+    weights: &mut [u64; 4],
+    batch: &ArbSoaBatch,
+    n_steps: usize,
+) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut idx: usize = 0;
+    while idx < n_steps {
+        let base = idx * 4;
+        let mut lane: usize = 0;
+        while lane < 4 {
+            let k = base + lane;
+            let st = ArbState {
+                equity: equities[lane],
+                weight_bps: weights[lane],
+                perp_margin_bps: 5000,
+            };
+            let bar = ArbBar {
+                expected_edge_bps: batch.expected_edge_bps[k],
+                z_sigma_bps: batch.z_sigma_bps[k],
+                spot_maker_bps: batch.spot_maker_bps[k],
+                spot_taker_bps: batch.spot_taker_bps[k],
+                perp_maker_bps: batch.perp_maker_bps[k],
+                perp_taker_bps: batch.perp_taker_bps[k],
+                urgency_bps: batch.urgency_bps[k],
+                basis_pnl_offset_bps: batch.basis_pnl_offset_bps[k],
+                funding_event_offset_bps: batch.funding_event_offset_bps[k],
+                signal_fund_offset_bps: batch.signal_fund_offset_bps[k],
+                price_spike_mult_bps: batch.price_spike_mult_bps[k],
+            };
+            let (st_n, out) = step_arb_bar(*cfg, st, bar);
+            equities[lane] = st_n.equity;
+            weights[lane] = st_n.weight_bps;
+            hash ^= out.equity_after
+                .wrapping_add(out.weight_after_bps << 1)
+                .wrapping_add(out.turnover << 17)
+                .wrapping_add(out.fee_units << 33)
+                .wrapping_add(out.dual_exec_cost_bps << 49)
+                .wrapping_add(out.margin_safe);
+            hash = hash.wrapping_mul(0x100000001b3);
+            lane += 1;
+        }
+        idx += 1;
+    }
+    hash
+}
+
+#[unconfined]
+fn run_self_test() {
+    assert_eq!(sqrt_impact_bps(45, 120, 100), 5);
+    assert_eq!(gp_next_weight_bps(4000, 4400, 500, 5500, 10000), 4000);
+    assert_eq!(round_qty_floor(1_234_567, 1000), 1_234_000);
+    let ocfg = default_ocfg();
+    let s1 = overlay_evaluate(init_ov(), ocfg, 890_000, 1);
+    assert!(should_flatten(s1));
+    assert!(!can_enter(s1, true));
+    let s2 = overlay_arm(s1, ocfg);
+    let s3 = overlay_evaluate(s2, ocfg, 890_000, 2);
+    assert!(can_enter(s3, true));
+    assert_eq!(size_mult_bps(s3, ocfg), 2500);
+
+    // Linear HedgeTicket compile-time + runtime invariant test
+    let (fill, ticket) = linear_hedge::open_spot_leg(1, 5000, 40000);
+    assert_eq!(fill.spot_lots, 5000);
+    let receipt = linear_hedge::complete_perp_hedge(ticket, 5000);
+    assert_eq!(receipt.hedged_lots, 5000);
+    assert_eq!(receipt.residual_gap_lots, 0);
+
+    // Delta-neutral shock cancellation test
+    let w_up = dual_leg_wealth(50_000_000, 100, 100, 40_000, 300, 60_000, 50);
+    let w_dn = dual_leg_wealth(50_000_000, 100, 100, 40_000, 300, 24_000, 50);
+    assert_eq!(w_up, w_dn);
+    assert_eq!(w_up, 50_025_000);
+
+    // GLFT non-crossing check
+    let res = glft_reservation_px(50_000, 12_500, 120);
+    let hs = glft_half_spread_ticks(10, 8, 4500, 60);
+    assert!(glft_bid_px(res, hs) < glft_ask_px(res, hs));
+
+    // +90% spike solvency check
+    let eq90 = perp_equity_after_spike(500_000, 500_000, 19_000);
+    let req90 = perp_maint_margin_req(500_000, 19_000, 500);
+    assert!(req90 < eq90);
+
+    // 10,000-tick randomized 3-variant differential fuzz parity:
+    //   Variant 0 (Plain) == Variant 1 (Fast Branchless SoA) == Variant 2 (4-Lane AVX2 SIMD)
+    let acfg = default_arb_cfg();
+    let batch = generate_bench_batch(10_000);
+    let mut eq0 = [EQ_SCALE; 4];
+    let mut w0 = [0u64; 4];
+    let h0 = run_arb_plain_4asset(&acfg, &mut eq0, &mut w0, &batch, 2500);
+
+    let mut eq1 = [EQ_SCALE; 4];
+    let mut w1 = [0u64; 4];
+    let h1 = run_arb_soa_4asset(&acfg, &mut eq1, &mut w1, &batch, 2500);
+
+    let mut eq2 = [EQ_SCALE; 4];
+    let mut w2 = [0u64; 4];
+    let h2 = run_arb_simd_4asset(&acfg, &mut eq2, &mut w2, &batch, 2500);
+
+    assert_eq!(h0, h1, "Variant 0 (Plain) != Variant 1 (Fast SoA)!");
+    assert_eq!(h0, h2, "Variant 0 (Plain) != Variant 2 (4-Lane AVX2 SIMD)!");
+    assert_eq!(eq0, eq1);
+    assert_eq!(eq0, eq2);
+    assert_eq!(w0, w1);
+    assert_eq!(w0, w2);
+}
+
+#[unconfined]
+fn measure_variant(
+    cfg: &ArbCfg,
+    batch: &ArbSoaBatch,
+    total_steps: usize,
+    chunk_steps: usize,
+    kind: u64,
+) -> (u64, u64, f64, f64, f64, f64) {
+    let mut eq = [EQ_SCALE; 4];
+    let mut w = [0u64; 4];
+    let n_chunks = (total_steps + chunk_steps - 1) / chunk_steps;
+    let mut chunk_ns_per_tick: Vec<f64> = Vec::with_capacity(n_chunks);
+    let mut hash: u64 = 0xcbf29ce484222325;
+
+    let t_all = Instant::now();
+    let mut offset: usize = 0;
+    while offset < total_steps {
+        let len = if offset + chunk_steps <= total_steps { chunk_steps } else { total_steps - offset };
+        let t0 = Instant::now();
+        let mut idx = offset;
+        let end = offset + len;
+        if kind == 0 {
+            while idx < end {
+                let base = idx * 4;
+                let mut lane = 0;
+                while lane < 4 {
+                    let k = base + lane;
+                    let st = ArbState { equity: eq[lane], weight_bps: w[lane], perp_margin_bps: 5000 };
+                    let bar = ArbBar {
+                        expected_edge_bps: batch.expected_edge_bps[k],
+                        z_sigma_bps: batch.z_sigma_bps[k],
+                        spot_maker_bps: batch.spot_maker_bps[k],
+                        spot_taker_bps: batch.spot_taker_bps[k],
+                        perp_maker_bps: batch.perp_maker_bps[k],
+                        perp_taker_bps: batch.perp_taker_bps[k],
+                        urgency_bps: batch.urgency_bps[k],
+                        basis_pnl_offset_bps: batch.basis_pnl_offset_bps[k],
+                        funding_event_offset_bps: batch.funding_event_offset_bps[k],
+                        signal_fund_offset_bps: batch.signal_fund_offset_bps[k],
+                        price_spike_mult_bps: batch.price_spike_mult_bps[k],
+                    };
+                    let (st_n, out) = step_arb_bar(*cfg, st, bar);
+                    eq[lane] = st_n.equity;
+                    w[lane] = st_n.weight_bps;
+                    hash ^= out.equity_after
+                        .wrapping_add(out.weight_after_bps << 1)
+                        .wrapping_add(out.turnover << 17)
+                        .wrapping_add(out.fee_units << 33)
+                        .wrapping_add(out.dual_exec_cost_bps << 49)
+                        .wrapping_add(out.margin_safe);
+                    hash = hash.wrapping_mul(0x100000001b3);
+                    lane += 1;
+                }
+                idx += 1;
+            }
+        } else if kind == 1 {
+            while idx < end {
+                let base = idx * 4;
+                let mut lane = 0;
+                while lane < 4 {
+                    let k = base + lane;
+                    let (eq_n, w_n, turn, dual_c, fee, ms) = step_arb_fast_branchless(
+                        cfg,
+                        eq[lane],
+                        w[lane],
+                        batch.expected_edge_bps[k],
+                        batch.z_sigma_bps[k],
+                        batch.spot_maker_bps[k],
+                        batch.spot_taker_bps[k],
+                        batch.perp_maker_bps[k],
+                        batch.perp_taker_bps[k],
+                        batch.urgency_bps[k],
+                        batch.basis_pnl_offset_bps[k],
+                        batch.funding_event_offset_bps[k],
+                        batch.signal_fund_offset_bps[k],
+                        batch.price_spike_mult_bps[k],
+                    );
+                    eq[lane] = eq_n;
+                    w[lane] = w_n;
+                    hash ^= eq_n
+                        .wrapping_add(w_n << 1)
+                        .wrapping_add(turn << 17)
+                        .wrapping_add(fee << 33)
+                        .wrapping_add(dual_c << 49)
+                        .wrapping_add(ms);
+                    hash = hash.wrapping_mul(0x100000001b3);
+                    lane += 1;
+                }
+                idx += 1;
+            }
+        } else {
+            while idx < end {
+                let b = idx * 4;
+                let edge = [batch.expected_edge_bps[b], batch.expected_edge_bps[b + 1], batch.expected_edge_bps[b + 2], batch.expected_edge_bps[b + 3]];
+                let zsig = [batch.z_sigma_bps[b], batch.z_sigma_bps[b + 1], batch.z_sigma_bps[b + 2], batch.z_sigma_bps[b + 3]];
+                let smk = [batch.spot_maker_bps[b], batch.spot_maker_bps[b + 1], batch.spot_maker_bps[b + 2], batch.spot_maker_bps[b + 3]];
+                let stk = [batch.spot_taker_bps[b], batch.spot_taker_bps[b + 1], batch.spot_taker_bps[b + 2], batch.spot_taker_bps[b + 3]];
+                let pmk = [batch.perp_maker_bps[b], batch.perp_maker_bps[b + 1], batch.perp_maker_bps[b + 2], batch.perp_maker_bps[b + 3]];
+                let ptk = [batch.perp_taker_bps[b], batch.perp_taker_bps[b + 1], batch.perp_taker_bps[b + 2], batch.perp_taker_bps[b + 3]];
+                let urg = [batch.urgency_bps[b], batch.urgency_bps[b + 1], batch.urgency_bps[b + 2], batch.urgency_bps[b + 3]];
+                let bo = [batch.basis_pnl_offset_bps[b], batch.basis_pnl_offset_bps[b + 1], batch.basis_pnl_offset_bps[b + 2], batch.basis_pnl_offset_bps[b + 3]];
+                let fo = [batch.funding_event_offset_bps[b], batch.funding_event_offset_bps[b + 1], batch.funding_event_offset_bps[b + 2], batch.funding_event_offset_bps[b + 3]];
+                let sfo = [batch.signal_fund_offset_bps[b], batch.signal_fund_offset_bps[b + 1], batch.signal_fund_offset_bps[b + 2], batch.signal_fund_offset_bps[b + 3]];
+                let sp = [batch.price_spike_mult_bps[b], batch.price_spike_mult_bps[b + 1], batch.price_spike_mult_bps[b + 2], batch.price_spike_mult_bps[b + 3]];
+                let (turn_arr, dual_arr, fee_arr, safe_arr) = step_arb_simd_4lane(
+                    cfg, &mut eq, &mut w, &edge, &zsig, &smk, &stk, &pmk, &ptk, &urg, &bo, &fo, &sfo, &sp,
+                );
+                let mut lane = 0;
+                while lane < 4 {
+                    let eq_n = eq[lane];
+                    let w_n = w[lane];
+                    hash ^= eq_n
+                        .wrapping_add(w_n << 1)
+                        .wrapping_add(turn_arr[lane] << 17)
+                        .wrapping_add(fee_arr[lane] << 33)
+                        .wrapping_add(dual_arr[lane] << 49)
+                        .wrapping_add(safe_arr[lane]);
+                    hash = hash.wrapping_mul(0x100000001b3);
+                    lane += 1;
+                }
+                idx += 1;
+            }
+        }
+        let dt_ns = t0.elapsed().as_nanos() as f64;
+        chunk_ns_per_tick.push(dt_ns / ((len * 4) as f64));
+        offset = end;
+    }
+    let total_ns = t_all.elapsed().as_nanos() as u64;
+    chunk_ns_per_tick.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let n = chunk_ns_per_tick.len();
+    let p50 = chunk_ns_per_tick[n / 2];
+    let p99 = chunk_ns_per_tick[(n * 99) / 100];
+    let p999 = chunk_ns_per_tick[(n * 999) / 1000];
+    let total_ticks = (total_steps * 4) as f64;
+    let m_tps = total_ticks / ((total_ns as f64) / 1_000.0);
+    (hash, total_ns, m_tps, p50, p99, p999)
+}
+
+#[unconfined]
+fn run_benchmark(ticks: usize) {
+    let n_ticks = (ticks / 4) * 4;
+    let n_steps = n_ticks / 4;
+    let chunk_steps = if n_steps >= 250 { 250 } else { n_steps };
+    let cfg = default_arb_cfg();
+    let batch = generate_bench_batch(n_ticks);
+
+    // Warmup
+    let mut weq = [EQ_SCALE; 4];
+    let mut ww = [0u64; 4];
+    let _ = run_arb_simd_4asset(&cfg, &mut weq, &mut ww, &batch, if n_steps > 1000 { 1000 } else { n_steps });
+
+    let (h0, ns0, mtps0, p50_0, p99_0, p999_0) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 0);
+    let (h1, ns1, mtps1, p50_1, p99_1, p999_1) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 1);
+    let (h2, ns2, mtps2, p50_2, p99_2, p999_2) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 2);
+
+    let avx2_enabled = cfg!(all(target_arch = "x86_64", target_feature = "avx2"));
+    assert_eq!(h0, h1, "Benchmark checksum mismatch Plain vs Fast SoA");
+    assert_eq!(h0, h2, "Benchmark checksum mismatch Plain vs 4-Lane AVX2");
+
+    println!(
+        "{{\"ticks\":{},\"avx2_enabled\":{},\"checksum\":\"{:016x}\",\"variants\":[{{\"id\":\"rattle_plain\",\"label\":\"Rattle Variant 0 (Plain Spec-Twin .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_fast_soa\",\"label\":\"Rattle Variant 1 (Branchless SoA .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_simd_avx2\",\"label\":\"Rattle Variant 2 (4-Lane AVX2 SIMD .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}}]}}",
+        n_ticks,
+        avx2_enabled,
+        h0,
+        ns0, mtps0, (ns0 as f64) / (n_ticks as f64), p50_0, p99_0, p999_0, h0,
+        ns1, mtps1, (ns1 as f64) / (n_ticks as f64), p50_1, p99_1, p999_1, h1,
+        ns2, mtps2, (ns2 as f64) / (n_ticks as f64), p50_2, p99_2, p999_2, h2,
+    );
+}
+
+#[unconfined]
+fn print_parity_vectors() {
+    let v_impact_1 = sqrt_impact_bps(45, 120, 100);
+    let v_taker_1 = taker_friction_bps(10, 3, v_impact_1);
+    let v_maker_1 = maker_expected_friction_bps(2, adverse_selection_bps(8, 5000), 3);
+    let v_sel_passive = select_exec_cost_bps(4000, 6500, v_maker_1, v_taker_1);
+    let v_sel_urgent = select_exec_cost_bps(8000, 6500, v_maker_1, v_taker_1);
+    let v_gp_in_band = gp_next_weight_bps(4000, 4400, 500, 5500, 10_000);
+    let v_gp_up = gp_next_weight_bps(2000, 7500, 500, 5500, 10_000);
+    let v_gp_down = gp_next_weight_bps(8000, 2000, 600, 5500, 10_000);
+    let v_lot_round = round_qty_floor(1_234_567, 1000);
+
+    let ocfg = default_ocfg();
+    let s1 = overlay_evaluate(init_ov(), ocfg, 890_000, 1);
+    let s2 = overlay_arm(s1, ocfg);
+    let s3 = overlay_evaluate(s2, ocfg, 890_000, 2);
+    let v_ov_mult_after_rearm = size_mult_bps(s3, ocfg);
+
+    let ecfg = default_ecfg();
+    let bars = [
+        SimBar { day_id: 1, w_aim_bps: 6000, band_bps: 400, urgency_bps: 4000, maker_bps: 9, taker_bps: 18, ret_offset_bps: 10120, funding_offset_bps: 9998, armed_bar: true },
+        SimBar { day_id: 1, w_aim_bps: 3400, band_bps: 500, urgency_bps: 4500, maker_bps: 9, taker_bps: 18, ret_offset_bps: 9940, funding_offset_bps: 10000, armed_bar: true },
+        SimBar { day_id: 2, w_aim_bps: 8500, band_bps: 400, urgency_bps: 7500, maker_bps: 10, taker_bps: 20, ret_offset_bps: 10250, funding_offset_bps: 10005, armed_bar: true },
+        SimBar { day_id: 2, w_aim_bps: 1000, band_bps: 300, urgency_bps: 3000, maker_bps: 8, taker_bps: 16, ret_offset_bps: 9880, funding_offset_bps: 10000, armed_bar: true },
+    ];
+    let mut st = SimState {
+        equity: 1_000_000,
+        weight_bps: 0,
+        overlay: init_ov(),
+        overlay_enabled: true,
+    };
+
+    let v_ou_entry_thresh = ou_entry_threshold_bps(4, 3, 4, 12);
+    let v_ou_target_enter = ou_next_target_bps(0, 4500, 35, v_ou_entry_thresh, ou_exit_threshold_bps(v_ou_entry_thresh, 6), 10002, 9995, 9975);
+    let v_ou_target_hold = ou_next_target_bps(3000, 4500, 26, v_ou_entry_thresh, ou_exit_threshold_bps(v_ou_entry_thresh, 6), 10001, 9995, 9975);
+    let v_glft_res_skewed = glft_reservation_px(50000, 12500, 120);
+    let v_glft_bid_1 = glft_bid_px(v_glft_res_skewed, glft_half_spread_ticks(10, 8, 4500, 60));
+    let v_glft_ask_1 = glft_ask_px(v_glft_res_skewed, glft_half_spread_ticks(10, 8, 4500, 60));
+    let v_dn_shock_up = dual_leg_wealth(50_000_000, 100, 100, 40_000, 300, 60_000, 50);
+    let v_dn_shock_down = dual_leg_wealth(50_000_000, 100, 100, 40_000, 300, 24_000, 50);
+    let v_margin_eq_80pct_spike = perp_equity_after_spike(500_000, 500_000, 18_000);
+    let v_margin_req_80pct_spike = perp_maint_margin_req(500_000, 18_000, 500);
+
+    let acfg = default_arb_cfg();
+    let arb_bars = [
+        ArbBar { expected_edge_bps: 34, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 4000, basis_pnl_offset_bps: 10006, funding_event_offset_bps: 10000, signal_fund_offset_bps: 10002, price_spike_mult_bps: 10120 },
+        ArbBar { expected_edge_bps: 24, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 3500, basis_pnl_offset_bps: 10009, funding_event_offset_bps: 10004, signal_fund_offset_bps: 10003, price_spike_mult_bps: 10090 },
+        ArbBar { expected_edge_bps: 18, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 8000, basis_pnl_offset_bps: 9994, funding_event_offset_bps: 10000, signal_fund_offset_bps: 9970, price_spike_mult_bps: 10200 },
+        ArbBar { expected_edge_bps: 40, z_sigma_bps: 8, spot_maker_bps: 4, spot_taker_bps: 12, perp_maker_bps: 3, perp_taker_bps: 8, urgency_bps: 4000, basis_pnl_offset_bps: 10002, funding_event_offset_bps: 10000, signal_fund_offset_bps: 10005, price_spike_mult_bps: 18500 },
+    ];
+    let mut ast = ArbState { equity: 1_000_000, weight_bps: 0, perp_margin_bps: 5000 };
+
+    print!("{{");
+    print!("\"v_impact_1\":{},", v_impact_1);
+    print!("\"v_taker_1\":{},", v_taker_1);
+    print!("\"v_maker_1\":{},", v_maker_1);
+    print!("\"v_sel_passive\":{},", v_sel_passive);
+    print!("\"v_sel_urgent\":{},", v_sel_urgent);
+    print!("\"v_gp_in_band\":{},", v_gp_in_band);
+    print!("\"v_gp_up\":{},", v_gp_up);
+    print!("\"v_gp_down\":{},", v_gp_down);
+    print!("\"v_lot_round\":{},", v_lot_round);
+    print!("\"v_ov_mult_after_rearm\":{},", v_ov_mult_after_rearm);
+    print!("\"v_trace_out\":[");
+    for (idx, bar) in bars.iter().enumerate() {
+        let (st_next, out) = step_sim(ocfg, ecfg, st, *bar);
+        st = st_next;
+        if idx > 0 { print!(","); }
+        print!(
+            "{{\"equity_after\":{},\"weight_after_bps\":{},\"turnover\":{},\"exec_cost_bps\":{},\"fee_units\":{}}}",
+            out.equity_after, out.weight_after_bps, out.turnover, out.exec_cost_bps, out.fee_units
+        );
+    }
+    print!("],");
+    print!("\"v_ou_entry_thresh\":{},", v_ou_entry_thresh);
+    print!("\"v_ou_target_enter\":{},", v_ou_target_enter);
+    print!("\"v_ou_target_hold\":{},", v_ou_target_hold);
+    print!("\"v_glft_res_skewed\":{},", v_glft_res_skewed);
+    print!("\"v_glft_bid_1\":{},", v_glft_bid_1);
+    print!("\"v_glft_ask_1\":{},", v_glft_ask_1);
+    print!("\"v_dn_shock_up\":{},", v_dn_shock_up);
+    print!("\"v_dn_shock_down\":{},", v_dn_shock_down);
+    print!("\"v_margin_eq_80pct_spike\":{},", v_margin_eq_80pct_spike);
+    print!("\"v_margin_req_80pct_spike\":{},", v_margin_req_80pct_spike);
+    print!("\"v_arb_trace_out\":[");
+    for (idx, bar) in arb_bars.iter().enumerate() {
+        let (st_next, out) = step_arb_bar(acfg, ast, *bar);
+        ast = st_next;
+        if idx > 0 { print!(","); }
+        print!(
+            "{{\"equity_after\":{},\"weight_after_bps\":{},\"turnover\":{},\"dual_exec_cost_bps\":{},\"fee_units\":{},\"margin_safe\":{}}}",
+            out.equity_after, out.weight_after_bps, out.turnover, out.dual_exec_cost_bps, out.fee_units, out.margin_safe
+        );
+    }
+    println!("]}}");
+}
+
+#[unconfined]
+fn run_batch_csv() {
+    let stdin = io::stdin();
+    let mut lines = stdin.lock().lines();
+    let hdr = match lines.next() {
+        Some(Ok(l)) => l,
+        _ => return,
+    };
+    let h: Vec<u64> = hdr.trim().split(',').filter_map(|s| s.parse::<u64>().ok()).collect();
+    if h.len() < 13 {
+        eprintln!("expected 13 header fields, got {}", h.len());
+        std::process::exit(2);
+    }
+    let ocfg = OverlayCfg {
+        daily_halt_keep_bps: h[0],
+        half_on_keep_bps: h[1],
+        half_clear_keep_bps: h[2],
+        full_stop_keep_bps: h[3],
+        cooldown_trades: h[4],
+        tier_mult_bps: h[5],
+        transition_mult_bps: h[6],
+        min_mult_bps: h[7],
+    };
+    let ecfg = ExecCfg {
+        max_weight_bps: h[8],
+        min_weight_bps: h[9],
+        trade_rate_bps: h[10],
+        max_passive_urgency_bps: h[11],
+    };
+    let ov_en = h[12] != 0;
+    let mut st = SimState {
+        equity: EQ_SCALE,
+        weight_bps: 0,
+        overlay: init_ov(),
+        overlay_enabled: ov_en,
+    };
+    println!("equity_after,weight_after_bps,turnover,exec_cost_bps,fee_units");
+    for line_res in lines {
+        let line = match line_res { Ok(l) => l, Err(_) => break };
+        let t = line.trim();
+        if t.is_empty() { continue; }
+        let f: Vec<u64> = t.split(',').filter_map(|s| s.parse::<u64>().ok()).collect();
+        if f.len() < 9 { continue; }
+        let bar = SimBar {
+            day_id: f[0], w_aim_bps: f[1], band_bps: f[2], urgency_bps: f[3],
+            maker_bps: f[4], taker_bps: f[5], ret_offset_bps: f[6], funding_offset_bps: f[7],
+            armed_bar: f[8] != 0,
+        };
+        let (st_next, out) = step_sim(ocfg, ecfg, st, bar);
+        st = st_next;
+        println!("{},{},{},{},{}", out.equity_after, out.weight_after_bps, out.turnover, out.exec_cost_bps, out.fee_units);
+    }
+}
+
+#[unconfined]
+fn run_arb_batch_csv() {
+    // First line: 10 ArbCfg fields + perp_margin_bps (11 u64s)
+    // Subsequent lines: 11 ArbBar u64 fields
+    let stdin = io::stdin();
+    let mut lines = stdin.lock().lines();
+    let hdr = match lines.next() {
+        Some(Ok(l)) => l,
+        _ => return,
+    };
+    let h: Vec<u64> = hdr.trim().split(',').filter_map(|s| s.parse::<u64>().ok()).collect();
+    if h.len() < 11 {
+        eprintln!("expected 11 ArbCfg header fields, got {}", h.len());
+        std::process::exit(2);
+    }
+    let cfg = ArbCfg {
+        max_weight_bps: h[0],
+        trade_rate_bps: h[1],
+        band_bps: h[2],
+        max_passive_urgency_bps: h[3],
+        hysteresis_bps: h[4],
+        safety_bps: h[5],
+        min_fund_offset: h[6],
+        unwind_fund_floor: h[7],
+        mmr_bps: h[8],
+        max_spike_mult_bps: h[9],
+    };
+    let mut st = ArbState {
+        equity: EQ_SCALE,
+        weight_bps: 0,
+        perp_margin_bps: h[10],
+    };
+    println!("equity_after,weight_after_bps,turnover,dual_exec_cost_bps,fee_units,margin_safe");
+    for line_res in lines {
+        let line = match line_res { Ok(l) => l, Err(_) => break };
+        let t = line.trim();
+        if t.is_empty() { continue; }
+        let f: Vec<u64> = t.split(',').filter_map(|s| s.parse::<u64>().ok()).collect();
+        if f.len() < 11 { continue; }
+        let bar = ArbBar {
+            expected_edge_bps: f[0],
+            z_sigma_bps: f[1],
+            spot_maker_bps: f[2],
+            spot_taker_bps: f[3],
+            perp_maker_bps: f[4],
+            perp_taker_bps: f[5],
+            urgency_bps: f[6],
+            basis_pnl_offset_bps: f[7],
+            funding_event_offset_bps: f[8],
+            signal_fund_offset_bps: f[9],
+            price_spike_mult_bps: f[10],
+        };
+        let (st_next, out) = step_arb_bar(cfg, st, bar);
+        st = st_next;
+        println!(
+            "{},{},{},{},{},{}",
+            out.equity_after, out.weight_after_bps, out.turnover, out.dual_exec_cost_bps, out.fee_units, out.margin_safe
+        );
+    }
+}

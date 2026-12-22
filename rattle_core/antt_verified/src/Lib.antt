@@ -1,0 +1,13 @@
+-- Formal verification root for near-rattle-quant (Anthropic AnTT / Rattle).
+-- Zero holes, zero axioms. Dual-kernel verified via `antt` + `antt-core --kernel both`.
+
+pub mod Fees
+pub mod Execution
+pub mod Overlay
+pub mod Accounting
+pub mod CubicalFills
+pub mod DeltaNeutral
+pub mod BasisOu
+pub mod GlftQuotes
+pub mod MarginSafety
+pub mod ParityVectors

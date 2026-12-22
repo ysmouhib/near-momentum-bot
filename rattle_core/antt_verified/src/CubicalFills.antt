@@ -1,0 +1,87 @@
+-- Cartesian Cubical Higher Inductive Type (HIT) for Concurrent Dual-Venue Fills.
+-- Proves that out-of-order arrivals of asynchronous Spot & USD-M Perpetual fills
+-- settle to path-identical inventory and fee totals.
+-- Zero holes, zero axioms.
+
+from std.Nat use add_left_comm, zero, ℕ, ◌+◌
+from std.Path use ap, refl, ◌≡◌
+
+pub record Fill : Type 0 where
+  pub spot_lots : ℕ
+  pub perp_lots : ℕ
+  pub fee_units : ℕ
+
+abbrev pub mk_spot : ℕ → ℕ → Fill
+mk_spot q f = record { spot_lots = q; perp_lots = zero; fee_units = f }
+
+abbrev pub mk_perp : ℕ → ℕ → Fill
+mk_perp q f = record { spot_lots = zero; perp_lots = q; fee_units = f }
+
+-- Higher Inductive Type: unordered concurrent fill batch quotiented by a
+-- 1-dimensional cubical path constructor `swap_fills`.
+pub data FillBatch : Type 0 where
+  empty : FillBatch
+  cons : Fill → FillBatch → FillBatch
+  swap_fills : (a b : Fill) (rest : FillBatch) →
+    cons a (cons b rest) ≡ cons b (cons a rest)
+
+-- Path-respecting Spot fill aggregator.
+pub batch_spot_lots : FillBatch → ℕ
+batch_spot_lots empty = zero
+batch_spot_lots (cons f rest) = f.spot_lots + batch_spot_lots rest
+batch_spot_lots (swap_fills a b rest i) =
+  add_left_comm a.spot_lots b.spot_lots (batch_spot_lots rest) i
+
+-- Path-respecting Perpetual fill aggregator.
+pub batch_perp_lots : FillBatch → ℕ
+batch_perp_lots empty = zero
+batch_perp_lots (cons f rest) = f.perp_lots + batch_perp_lots rest
+batch_perp_lots (swap_fills a b rest i) =
+  add_left_comm a.perp_lots b.perp_lots (batch_perp_lots rest) i
+
+-- Path-respecting Fee aggregator.
+pub batch_fee_units : FillBatch → ℕ
+batch_fee_units empty = zero
+batch_fee_units (cons f rest) = f.fee_units + batch_fee_units rest
+batch_fee_units (swap_fills a b rest i) =
+  add_left_comm a.fee_units b.fee_units (batch_fee_units rest) i
+
+-- ============================================================================
+-- Machine-Checked Cubical Order-Invariance Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Swapping adjacent Spot/Perp fill arrival order preserves total Spot lots.
+pub concurrent_pair_spot_commutes : (a b : Fill) →
+  batch_spot_lots (cons a (cons b empty)) ≡ batch_spot_lots (cons b (cons a empty))
+concurrent_pair_spot_commutes a b = ap batch_spot_lots (swap_fills a b empty)
+
+-- Theorem 2: Swapping adjacent fill arrival order preserves total Perp lots.
+pub concurrent_pair_perp_commutes : (a b : Fill) →
+  batch_perp_lots (cons a (cons b empty)) ≡ batch_perp_lots (cons b (cons a empty))
+concurrent_pair_perp_commutes a b = ap batch_perp_lots (swap_fills a b empty)
+
+-- Theorem 3: Swapping adjacent fill arrival order preserves cumulative fees.
+pub concurrent_pair_fee_commutes : (a b : Fill) →
+  batch_fee_units (cons a (cons b empty)) ≡ batch_fee_units (cons b (cons a empty))
+concurrent_pair_fee_commutes a b = ap batch_fee_units (swap_fills a b empty)
+
+-- Theorem 4: Arbitrarily deep tail batches remain Spot-invariant under head swaps.
+pub swap_tail_preserves_spot : (a b : Fill) (rest : FillBatch) →
+  batch_spot_lots (cons a (cons b rest)) ≡ batch_spot_lots (cons b (cons a rest))
+swap_tail_preserves_spot a b rest = ap batch_spot_lots (swap_fills a b rest)
+
+-- Theorem 5: Matched Spot + Perp fills are balanced regardless of which venue settles first.
+pub matched_fill_pair_balanced : (q f1 f2 : ℕ) →
+  batch_spot_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty)) ≡
+  batch_perp_lots (cons (mk_perp q f2) (cons (mk_spot q f1) empty))
+unfolding batch_spot_lots batch_perp_lots
+matched_fill_pair_balanced q f1 f2 = refl
+
+-- Theorem 6: Within the same concurrent batch, matched Spot and Perp legs have equal lots
+-- via cubical path transport over `swap_fills`.
+pub matched_fill_same_batch_balanced : (q f1 f2 : ℕ) →
+  batch_spot_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty)) ≡
+  batch_perp_lots (cons (mk_spot q f1) (cons (mk_perp q f2) empty))
+unfolding batch_spot_lots batch_perp_lots
+matched_fill_same_batch_balanced q f1 f2 =
+  ap batch_perp_lots (swap_fills (mk_perp q f2) (mk_spot q f1) empty)

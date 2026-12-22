@@ -1,0 +1,290 @@
+{
+  "symbol": "NEARUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "NEARUSDT-1h-2025-06.zip",
+      "sha256": "9835d2d4ed415ed705ee4baeae522d06202c461ee8d7fc611cbc82f4954aa469",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-07.zip",
+      "sha256": "97bd634c6008f7ca37abb63bc51b9f07632efe6deaceee43e9ee12f9806686e1",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-08.zip",
+      "sha256": "d9d41ecf7665950527f82c07e1d4403e2f8fb44238ae7f4d7badf7ab03529cea",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-09.zip",
+      "sha256": "29a3646d6f3ff97c1e3270fc274115933dc403791157fff0472678b3c3cb12cc",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-10.zip",
+      "sha256": "7b9b007507a0e157a3ea1236922b9f0a7b3fc7a055c4350af9303ea7ef2915be",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-11.zip",
+      "sha256": "a47c9ab0576af1dcaa4ac81c2f6848647db4372f0ccc9b76f18797c6d98bb5a8",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-12.zip",
+      "sha256": "69fe5283addf60084a6b742849421adb5b16d43126fb7561c3028f0850e3ab4f",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-01.zip",
+      "sha256": "af4291e83c38d25f9e6d03e927f66ec529490108a95732e5e4822908a43a030a",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-02.zip",
+      "sha256": "3cb29df4a29f356d80ddb058779564793db2d1c09b9006a56a22d6399abfe078",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-03.zip",
+      "sha256": "386b1c0af636ca484f8932e8b7c51969a40ffd2a3c148ad6496a38a53edb4c04",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-04.zip",
+      "sha256": "e30cbd4c3e5c2f438ca5511376e34a5052e1b5f5cdb763d0acdfee33002f2ae3",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-05.zip",
+      "sha256": "1451b9516bb9dd2e27c9c4ea5bfa25c8d399649b887028c2e1175cee79a44e52",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-06.zip",
+      "sha256": "6709309dd2a635d2ecae17298e1f70da3b725df628eee22b8eb2186a1add7a24",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-07.zip",
+      "sha256": "87ef0140c041a0c28086e123f97aa5c0377a1d6c6b763b237b48015d49676e99",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-08.zip",
+      "sha256": "e075ca23757b483545a31a10cc1ee534b19c8eea5dbed3015a1d96b5353e5cd3",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-09.zip",
+      "sha256": "3b1f30f3e270061a72ca7ff419a5cb59c53be3b62cf372e11f09e041cf84785d",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-10.zip",
+      "sha256": "cba1dd9622a37e30e03711a178052f01c19312c856bced4c3664e136e7fbc720",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-11.zip",
+      "sha256": "d396bb259dc22ac2c15a213090ff78f2736ae45541de9f612ac603a29a37a83e",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "NEARUSDT-1h-2025-06.zip",
+      "sha256": "940daa15380674b073409aa6dc541c96a4d06daf8fb886092d03137386a4cd8f",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-07.zip",
+      "sha256": "fff077789d0efe9a0e7f2c20f545f8985866c0d85ede33e5a1492140aaa2a154",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-08.zip",
+      "sha256": "3d1de1217b1c9be48bd9cae33df992c30af7712c820456673f2f33cb06677952",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-09.zip",
+      "sha256": "0e1e98aeec7979e5628dc8e371a0415e6331ac5cb1b34838fd8ebe5145085e64",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-10.zip",
+      "sha256": "c7a26bbb22e3cb5227397a008f433e993b996319c41a54fba7cef80df64eee6c",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-11.zip",
+      "sha256": "40350df2eff60ac6627f04a74055829f603f908fde426264de9d9944c9880f14",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2025-12.zip",
+      "sha256": "1af66c4c6ea595c9e84c11557370357b02ed9e43a76be3ffa27eb7d42972743e",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-01.zip",
+      "sha256": "5d039c41fd44b1bc1495e44e00897493373284a8e0f6ec8ef93807f0e81bde06",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-02.zip",
+      "sha256": "c0c5cc2bc125a2551d9a16f7587a04ba721f6251811a14fcd1c2fed2896f6cd7",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-03.zip",
+      "sha256": "d8b3fb90d5f3cd57b37d7765f0154819423b2f273e92b493413760f11ce6e009",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-04.zip",
+      "sha256": "c51354773e0925f80b9d2a4a2e95fee70b99de4273280605d8710c60b9be737f",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-05.zip",
+      "sha256": "3e182e25a143c7cc6edfe9c8f80936a72cfe179445473db38d587dad71c03f23",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-06.zip",
+      "sha256": "35007189d567423113a37529be636f0f289a0439f6679339f27ad52496d17dcf",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-07.zip",
+      "sha256": "fe15a70866032a00e073321c68d9efa93aefbee1044dd6c9486598329972ec67",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-08.zip",
+      "sha256": "bea71293577ef999705d5d0002de74df15a9448ac87d953e889b965a5fd2bfc2",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-09.zip",
+      "sha256": "50ad6139e3c8cc54768b9ccffc58cce531cf0ba16333f911292876660e8776c0",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-10.zip",
+      "sha256": "a84860015e5eb546e34c1f0ba8f6fcf52118f72f2cfb6d514ed42512ef76fd03",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-1h-2026-11.zip",
+      "sha256": "74ccd5a09cb5c67d882739af4267e7d09698b57c26876b80e6f4f844cf9c7fc1",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "NEARUSDT-fundingRate-2025-06.zip",
+      "sha256": "8941c9dbfa39e0cf1cce5931e23552d5a91356e340339e3908e16ea92da491c8",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-07.zip",
+      "sha256": "e840521961295549b985ae73fd25a65da82f2522e7e8c5ee902699f58f5a1d90",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-08.zip",
+      "sha256": "0b17e289b4763a7d6695c685a0b7d1b1a1e3995b8266127a194e3b22632262a0",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-09.zip",
+      "sha256": "6f7a82de3cc3c42e8ec5e8e8937bc890c308d45acbc5c59845cf5786d2d84715",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-10.zip",
+      "sha256": "d26e99d7f49b6123ac1ccbe32d633eca0a15f74f33d5f5c8b9688590e54bd7f6",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-11.zip",
+      "sha256": "6621daf34c959ece50eac66b7f6869ad4cce2ea70f12271cf0ed7422f9f565bf",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2025-12.zip",
+      "sha256": "2d9ffe55dfd7453bd18dbe5388dac567dda4a9c4de6365acb8fdae1e32ae2ac7",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-01.zip",
+      "sha256": "1835812dd44e9cdef6e458f01f24f289a58fc653115008d2080723101cb6f28d",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-02.zip",
+      "sha256": "09f59a143d9e7f52ff1a046dcfedd3f33b6311c285ba1da0fe5db35723c64ca9",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-03.zip",
+      "sha256": "a9d792cf6b28128e89c8fcbbe9b8679e0acf72e76fc3daafb19a17aa342a6899",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-04.zip",
+      "sha256": "6072480c242436e9135f7558e7200928761c03f77dfa003b418d1ad8634abb62",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-05.zip",
+      "sha256": "20b0568adb90c2113ae386d37a0d1b0341c904abc911c73fa30b883817412a15",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-06.zip",
+      "sha256": "3c8daac942268f63095ed293a0474cee28f5059f913c27622a6746b116db2d8e",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-07.zip",
+      "sha256": "8ef582ebcd4467ad649fd198ae18718d562ef88b92e03d46e1481f2ee2185bda",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-08.zip",
+      "sha256": "4ff40eec489a48bb572bfb4b9be117e5062db738ef42b612b4de956d4b2255a7",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-09.zip",
+      "sha256": "029050d30e80994d16834d3d9c18593bced42e920cbbf19210d56f86760a368d",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-10.zip",
+      "sha256": "7065ea5c6c359c961e39e7f3c45567e67a6338871a9ead6752a587b7a71e1762",
+      "sha256_verified": true
+    },
+    {
+      "name": "NEARUSDT-fundingRate-2026-11.zip",
+      "sha256": "11261cd988d940c37963a6569a7555abdd00785c4d95def18db9d0b734a6c511",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}
