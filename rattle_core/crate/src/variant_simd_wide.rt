@@ -11,9 +11,19 @@ pub struct WideU64(pub [u64; 4]);
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #[inline(always)]
+unsafe fn avx2_cmpgt_u64(a: std::arch::x86_64::__m256i, b: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
+    // Flip sign bit (0x8000_0000_0000_0000) to map unsigned [0, 2^64-1] monotonically onto signed [i64::MIN, i64::MAX]
+    let sign = std::arch::x86_64::_mm256_set1_epi64x(i64::MIN);
+    let ua = std::arch::x86_64::_mm256_xor_si256(a, sign);
+    let ub = std::arch::x86_64::_mm256_xor_si256(b, sign);
+    std::arch::x86_64::_mm256_cmpgt_epi64(ua, ub)
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
 unsafe fn avx2_le_mask(a: std::arch::x86_64::__m256i, b: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
-    // For values in [0, 2^62), signed cmpgt == unsigned cmpgt; a <= b iff !(a > b)
-    let gt = std::arch::x86_64::_mm256_cmpgt_epi64(a, b);
+    // True 64-bit unsigned comparison across [0, u64::MAX]: a <= b iff !(a > b)
+    let gt = avx2_cmpgt_u64(a, b);
     let ones = std::arch::x86_64::_mm256_set1_epi64x(-1);
     std::arch::x86_64::_mm256_xor_si256(gt, ones)
 }
@@ -31,7 +41,7 @@ unsafe fn avx2_select(
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #[inline(always)]
 unsafe fn avx2_sat_sub(a: std::arch::x86_64::__m256i, b: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
-    let gt = std::arch::x86_64::_mm256_cmpgt_epi64(a, b);
+    let gt = avx2_cmpgt_u64(a, b);
     let diff = std::arch::x86_64::_mm256_sub_epi64(a, b);
     std::arch::x86_64::_mm256_and_si256(diff, gt)
 }
@@ -122,8 +132,7 @@ pub fn step_arb_simd_4lane(
 
         let v_up_edge = avx2_sat_sub(v_aim, v_band);
         let v_up_gap = avx2_sat_sub(v_up_edge, v_cw);
-        let v_dn_edge = _mm256_add_epi64(v_aim, v_band);
-        let v_dn_gap = avx2_sat_sub(v_cw, v_dn_edge);
+        let v_dn_gap = avx2_sat_sub(avx2_sat_sub(v_cw, v_aim), v_band);
 
         _mm256_storeu_si256(dual_arr.as_mut_ptr() as *mut __m256i, v_dual_c);
         _mm256_storeu_si256(safe_arr.as_mut_ptr() as *mut __m256i, v_safe_flag);
@@ -142,8 +151,8 @@ pub fn step_arb_simd_4lane(
             let p_ok = urg[lane] <= cfg.max_passive_urgency_bps;
             let sc = if p_ok && spot_mk[lane] <= spot_tk[lane] { spot_mk[lane] } else { spot_tk[lane] };
             let pc = if p_ok && perp_mk[lane] <= perp_tk[lane] { perp_mk[lane] } else { perp_tk[lane] };
-            let dc = sc + pc;
-            let entry_t = 2 * dc + cfg.safety_bps + z_sig[lane];
+            let dc = sc.saturating_add(pc);
+            let entry_t = dc.saturating_mul(2).saturating_add(cfg.safety_bps).saturating_add(z_sig[lane]);
             let exit_t = entry_t.saturating_sub(cfg.hysteresis_bps);
             let cw = min_u64(weights[lane], cfg.max_weight_bps);
             let do_exit = edge[lane] <= exit_t || sig_fund_off[lane] <= cfg.unwind_fund_floor;
@@ -161,7 +170,7 @@ pub fn step_arb_simd_4lane(
             in_band_arr[lane] = (diff <= cfg.band_bps) as u64;
             up_arr[lane] = up as u64;
             up_gap_arr[lane] = aim.saturating_sub(cfg.band_bps).saturating_sub(cw);
-            dn_gap_arr[lane] = cw.saturating_sub(aim + cfg.band_bps);
+            dn_gap_arr[lane] = cw.saturating_sub(aim).saturating_sub(cfg.band_bps);
             lane += 1;
         }
     }
@@ -369,8 +378,8 @@ pub fn step_arb_simd_8lane(
 
         let ug_a = avx2_sat_sub(avx2_sat_sub(aim_a, v_band), cw_a);
         let ug_b = avx2_sat_sub(avx2_sat_sub(aim_b, v_band), cw_b);
-        let dg_a = avx2_sat_sub(cw_a, _mm256_add_epi64(aim_a, v_band));
-        let dg_b = avx2_sat_sub(cw_b, _mm256_add_epi64(aim_b, v_band));
+        let dg_a = avx2_sat_sub(avx2_sat_sub(cw_a, aim_a), v_band);
+        let dg_b = avx2_sat_sub(avx2_sat_sub(cw_b, aim_b), v_band);
 
         _mm256_storeu_si256(dual_arr.as_mut_ptr() as *mut __m256i, dc_a);
         _mm256_storeu_si256(dual_arr.as_mut_ptr().add(4) as *mut __m256i, dc_b);
@@ -395,8 +404,8 @@ pub fn step_arb_simd_8lane(
             let p_ok = urg[lane] <= cfg.max_passive_urgency_bps;
             let sc = if p_ok && spot_mk[lane] <= spot_tk[lane] { spot_mk[lane] } else { spot_tk[lane] };
             let pc = if p_ok && perp_mk[lane] <= perp_tk[lane] { perp_mk[lane] } else { perp_tk[lane] };
-            let dc = sc + pc;
-            let entry_t = 2 * dc + cfg.safety_bps + z_sig[lane];
+            let dc = sc.saturating_add(pc);
+            let entry_t = dc.saturating_mul(2).saturating_add(cfg.safety_bps).saturating_add(z_sig[lane]);
             let exit_t = entry_t.saturating_sub(cfg.hysteresis_bps);
             let cw = min_u64(weights[lane], cfg.max_weight_bps);
             let do_exit = edge[lane] <= exit_t || sig_fund_off[lane] <= cfg.unwind_fund_floor;
@@ -413,7 +422,7 @@ pub fn step_arb_simd_8lane(
             in_band_arr[lane] = (diff <= cfg.band_bps) as u64;
             up_arr[lane] = up as u64;
             up_gap_arr[lane] = aim.saturating_sub(cfg.band_bps).saturating_sub(cw);
-            dn_gap_arr[lane] = cw.saturating_sub(aim + cfg.band_bps);
+            dn_gap_arr[lane] = cw.saturating_sub(aim).saturating_sub(cfg.band_bps);
             lane += 1;
         }
     }

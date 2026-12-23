@@ -597,23 +597,25 @@ pub fn dual_leg_wealth(
     s1: u64,
     b1: u64,
 ) -> u64
+    requires { reserve ≤ 1_000_000_000_000_000 × q_spot ≤ 1_000_000_000 × q_perp ≤ 1_000_000_000 × s0 ≤ 1_000_000_000 × b0 ≤ 1_000_000_000 × s1 ≤ 1_000_000_000 × b1 ≤ 1_000_000_000 }
     ensures { result ≡ specs.dual_leg_wealth reserve q_spot q_perp s0 b0 s1 b1 }
 {
     let a = (reserve as u128)
         + (s1 as u128) * (q_spot as u128)
-        + ((s0 + b0) as u128) * (q_perp as u128);
+        + ((s0 as u128) + (b0 as u128)) * (q_perp as u128);
     let d1 = (s0 as u128) * (q_spot as u128);
     let after1 = if a >= d1 { a - d1 } else { 0 };
-    let d2 = ((s1 + b1) as u128) * (q_perp as u128);
+    let d2 = ((s1 as u128) + (b1 as u128)) * (q_perp as u128);
     let after2 = if after1 >= d2 { after1 - d2 } else { 0 };
     after2 as u64
 }
 
 #[total]
 pub fn dual_roundtrip_cost_bps(spot_cost: u64, perp_cost: u64, safety_bps: u64) -> u64
+    requires { spot_cost ≤ 1_000_000_000 × perp_cost ≤ 1_000_000_000 × safety_bps ≤ 1_000_000_000 }
     ensures { result ≡ specs.dual_roundtrip_cost_bps spot_cost perp_cost safety_bps }
 {
-    2 * (spot_cost + perp_cost) + safety_bps
+    spot_cost.saturating_add(perp_cost).saturating_mul(2).saturating_add(safety_bps)
 }
 
 #[total]
@@ -623,9 +625,10 @@ pub fn ou_entry_threshold_bps(
     safety_bps: u64,
     z_sigma_bps: u64,
 ) -> u64
+    requires { spot_cost ≤ 1_000_000_000 × perp_cost ≤ 1_000_000_000 × safety_bps ≤ 1_000_000_000 × z_sigma_bps ≤ 1_000_000_000 }
     ensures { result ≡ specs.ou_entry_threshold_bps spot_cost perp_cost safety_bps z_sigma_bps }
 {
-    dual_roundtrip_cost_bps(spot_cost, perp_cost, safety_bps) + z_sigma_bps
+    dual_roundtrip_cost_bps(spot_cost, perp_cost, safety_bps).saturating_add(z_sigma_bps)
 }
 
 #[total]
@@ -684,6 +687,7 @@ pub fn ou_next_target_bps(
 
 #[total]
 pub fn glft_reservation_px(mid_px: u64, inv_offset: u64, gamma_ticks: u64) -> u64
+    requires { mid_px ≤ 1_000_000_000_000 × inv_offset ≤ 1_000_000_000 × gamma_ticks ≤ 1_000_000_000 }
     ensures { result ≡ specs.glft_reservation_px mid_px inv_offset gamma_ticks }
 {
     if INV_ZERO <= inv_offset {
@@ -691,7 +695,7 @@ pub fn glft_reservation_px(mid_px: u64, inv_offset: u64, gamma_ticks: u64) -> u6
         mid_px.saturating_sub(skew)
     } else {
         let skew = (((INV_ZERO - inv_offset) as u128 * (gamma_ticks as u128)) / (BPS_SCALE as u128)) as u64;
-        mid_px + skew
+        mid_px.saturating_add(skew)
     }
 }
 
@@ -702,9 +706,12 @@ pub fn glft_half_spread_ticks(
     vpin_bps: u64,
     vpin_coeff_ticks: u64,
 ) -> u64
+    requires { base_half_ticks ≤ 1_000_000_000 × vol_ticks ≤ 1_000_000_000 × vpin_bps ≤ 1_000_000_000 × vpin_coeff_ticks ≤ 1_000_000_000 }
     ensures { result ≡ specs.glft_half_spread_ticks base_half_ticks vol_ticks vpin_bps vpin_coeff_ticks }
 {
-    base_half_ticks + vol_ticks + (((vpin_bps as u128 * (vpin_coeff_ticks as u128)) / (BPS_SCALE as u128)) as u64)
+    base_half_ticks
+        .saturating_add(vol_ticks)
+        .saturating_add((((vpin_bps as u128) * (vpin_coeff_ticks as u128)) / (BPS_SCALE as u128)) as u64)
 }
 
 #[total]
@@ -716,9 +723,10 @@ pub fn glft_bid_px(res_px: u64, half_spread: u64) -> u64
 
 #[total]
 pub fn glft_ask_px(res_px: u64, half_spread: u64) -> u64
+    requires { res_px ≤ 1_000_000_000_000 × half_spread ≤ 1_000_000_000_000 }
     ensures { result ≡ specs.glft_ask_px res_px half_spread }
 {
-    res_px + half_spread
+    res_px.saturating_add(half_spread)
 }
 
 #[total]
@@ -737,10 +745,11 @@ pub fn glft_ask_lots(base_lots: u64, inv_offset: u64, min_inv_offset: u64) -> u6
 
 #[total]
 pub fn rebalance_spot_to_perp(spot_usd: u64, perp_usd: u64, xfer: u64) -> (u64, u64)
+    requires { spot_usd ≤ 1_000_000_000_000_000 × perp_usd ≤ 1_000_000_000_000_000 }
     ensures { result ≡ specs.rebalance_spot_to_perp spot_usd perp_usd xfer }
 {
     let amt = min_u64(spot_usd, xfer);
-    (spot_usd - amt, perp_usd + amt)
+    (spot_usd - amt, perp_usd.saturating_add(amt))
 }
 
 #[total]
@@ -765,7 +774,7 @@ pub fn step_arb_bar(cfg: ArbCfg, st: ArbState, bar: ArbBar) -> (ArbState, ArbSte
 {
     let spot_c = select_exec_cost_bps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.spot_maker_bps, bar.spot_taker_bps);
     let perp_c = select_exec_cost_bps(bar.urgency_bps, cfg.max_passive_urgency_bps, bar.perp_maker_bps, bar.perp_taker_bps);
-    let dual_c = spot_c + perp_c;
+    let dual_c = spot_c.saturating_add(perp_c);
     let entry_t = ou_entry_threshold_bps(spot_c, perp_c, cfg.safety_bps, bar.z_sigma_bps);
     let exit_t = ou_exit_threshold_bps(entry_t, cfg.hysteresis_bps);
     let raw_aim = ou_next_target_bps(
@@ -891,7 +900,11 @@ pub fn rotation_should_replace(
 ) -> bool
     ensures { result ≡ specs.rotation_should_replace incumbent_edge challenger_edge exit_cost_a entry_cost_b rot_margin_bps }
 {
-    incumbent_edge + exit_cost_a + entry_cost_b + rot_margin_bps <= challenger_edge
+    (incumbent_edge as u128)
+        + (exit_cost_a as u128)
+        + (entry_cost_b as u128)
+        + (rot_margin_bps as u128)
+        <= (challenger_edge as u128)
 }
 
 #[total]
@@ -922,6 +935,7 @@ pub fn alloc_knapsack_sum(rem_budget: u64, per_asset_cap: u64, desired: &[u64]) 
 
 #[total]
 pub fn hawkes_decay_bps(dt_ms: u64, tau_ms: u64) -> u64
+    requires { dt_ms ≤ 1_000_000_000_000 × tau_ms ≤ 1_000_000_000_000 }
     ensures { result ≡ specs.hawkes_decay_bps dt_ms tau_ms }
 {
     let t128 = tau_ms as u128;
@@ -937,10 +951,11 @@ pub fn hawkes_decay_bps(dt_ms: u64, tau_ms: u64) -> u64
 
 #[total]
 pub fn hawkes_step_intensity(prev_lam: u64, dt_ms: u64, tau_ms: u64, jump_imp: u64) -> u64
+    requires { prev_lam ≤ 1_000_000_000_000_000 × dt_ms ≤ 1_000_000_000_000 × tau_ms ≤ 1_000_000_000_000 × jump_imp ≤ 1_000_000_000_000_000 }
     ensures { result ≡ specs.hawkes_step_intensity prev_lam dt_ms tau_ms jump_imp }
 {
     let dec = hawkes_decay_bps(dt_ms, tau_ms);
-    ((((prev_lam as u128) * (dec as u128)) / (BPS_SCALE as u128)) as u64) + jump_imp
+    ((((prev_lam as u128) * (dec as u128)) / (BPS_SCALE as u128)) as u64).saturating_add(jump_imp)
 }
 
 #[total]
@@ -961,7 +976,7 @@ pub fn hawkes_imbalance_centered(buy_lam: u64, sell_lam: u64, eps: u64) -> u64
 pub fn hawkes_toxic_cancel_ask(imb_centered: u64, tox_thresh_bps: u64) -> bool
     ensures { result ≡ specs.hawkes_toxic_cancel_ask imb_centered tox_thresh_bps }
 {
-    BPS_SCALE + tox_thresh_bps <= imb_centered
+    (BPS_SCALE as u128) + (tox_thresh_bps as u128) <= (imb_centered as u128)
 }
 
 #[total]
@@ -975,14 +990,14 @@ pub fn hawkes_toxic_cancel_bid(imb_centered: u64, tox_thresh_bps: u64) -> bool
 pub fn gtx_bid_admitted(bid_ticks: u64, mkt_ask_ticks: u64) -> bool
     ensures { result ≡ specs.gtx_bid_admitted bid_ticks mkt_ask_ticks }
 {
-    bid_ticks + 1 <= mkt_ask_ticks
+    ((bid_ticks as u128) + 1) <= (mkt_ask_ticks as u128)
 }
 
 #[total]
 pub fn gtx_ask_admitted(ask_ticks: u64, mkt_bid_ticks: u64) -> bool
     ensures { result ≡ specs.gtx_ask_admitted ask_ticks mkt_bid_ticks }
 {
-    mkt_bid_ticks + 1 <= ask_ticks
+    ((mkt_bid_ticks as u128) + 1) <= (ask_ticks as u128)
 }
 
 #[total]
@@ -1005,9 +1020,10 @@ pub fn quote_preserve_priority(cur_on: u64, cur_ticks: u64, new_ticks: u64, toxi
 
 #[total]
 pub fn hf_req_disloc_bps(dual_fee_bps: u64, lat_guard_bps: u64, base_edge_bps: u64) -> u64
+    requires { dual_fee_bps ≤ 1_000_000_000 × lat_guard_bps ≤ 1_000_000_000 }
     ensures { result ≡ specs.hf_req_disloc_bps dual_fee_bps lat_guard_bps base_edge_bps }
 {
-    max_u64(dual_fee_bps + lat_guard_bps, base_edge_bps)
+    max_u64(dual_fee_bps.saturating_add(lat_guard_bps), base_edge_bps)
 }
 
 #[total]
@@ -1028,6 +1044,6 @@ pub fn hf_red_lots_capped(cur_lots: u64, lot_size: u64) -> u64
 pub fn hf_apply_fill_lots(cur_lots: u64, max_lots: u64, add_fill: u64, red_fill: u64) -> u64
     ensures { result ≡ specs.hf_apply_fill_lots cur_lots max_lots add_fill red_fill }
 {
-    let up = min_u64(max_lots, cur_lots + add_fill);
+    let up = min_u64(max_lots, cur_lots.saturating_add(add_fill));
     up - min_u64(up, red_fill)
 }

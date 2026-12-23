@@ -82,7 +82,7 @@ export function uniAdjEquityAfterSpike(equity, hedgedNotional, pmBps, cSpotBps) 
 }
 
 export function rotationShouldReplace(incEdge, chalEdge, exitA, entryB, rotMargin) {
-  return incEdge + exitA + entryB + rotMargin <= chalEdge;
+  return BigInt(incEdge) + BigInt(exitA) + BigInt(entryB) + BigInt(rotMargin) <= BigInt(chalEdge);
 }
 
 export function allocKnapsackSum(remBudget, cap, desiredList) {
@@ -116,8 +116,16 @@ export function hawkesImbalanceCentered(buyLam, sellLam, eps) {
   return Number(sum >= dn ? sum - dn : 0n);
 }
 
+export function hawkesToxicCancelAsk(imbCentered, toxThreshBps) {
+  return BPS_SCALE + BigInt(toxThreshBps) <= BigInt(imbCentered);
+}
+
 export function gtxBidAdmitted(bidTicks, mktAskTicks) {
-  return bidTicks + 1 <= mktAskTicks;
+  return BigInt(bidTicks) + 1n <= BigInt(mktAskTicks);
+}
+
+export function gtxAskAdmitted(askTicks, mktBidTicks) {
+  return BigInt(mktBidTicks) + 1n <= BigInt(askTicks);
 }
 
 export function fifoQueueStep(orderLots, qAhead, tradeLots, isThrough) {
@@ -127,6 +135,15 @@ export function fifoQueueStep(orderLots, qAhead, tradeLots, isThrough) {
 
 export function hfReqDislocBps(dualFee, latGuard, baseEdge) {
   return Math.max(dualFee + latGuard, baseEdge);
+}
+
+export function hfApplyFillLots(curLots, maxLots, addFill, redFill) {
+  const m = BigInt(maxLots);
+  const sum = BigInt(curLots) + BigInt(addFill);
+  const up = m <= sum ? m : sum;
+  const r = BigInt(redFill);
+  const sub = up <= r ? up : r;
+  return Number(up - sub);
 }
 
 export function chooseExecMode(urgency, maxPassive, makerBps, takerBps) {

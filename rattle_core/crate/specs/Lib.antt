@@ -1,51 +1,258 @@
--- Rattle crate specifications mirroring `rattle_core/antt_verified/src/`.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, false, true, not, ◌&&◌
+-- Rattle crate contract bridge: exact definitional re-exports of ALL 61
+-- `specs.<fn>` symbols referenced by `rattle_core/crate/src/lib.rt` directly
+-- from the machine-checked `near_rattle_specs` (`rattle_core/antt_verified/src/`)
+-- proof suite. Verified via `antt check --no-cache` inside `tools/run_antt.py`.
 
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool
+
+use near_rattle_specs.Fees as Fees
+use near_rattle_specs.Execution as Execution
+use near_rattle_specs.Overlay as Overlay
+use near_rattle_specs.Accounting as Accounting
+use near_rattle_specs.DeltaNeutral as DeltaNeutral
+use near_rattle_specs.BasisOu as BasisOu
+use near_rattle_specs.GlftQuotes as GlftQuotes
+use near_rattle_specs.MarginSafety as MarginSafety
+use near_rattle_specs.PortfolioAlloc as PortfolioAlloc
+use near_rattle_specs.HfHawkes as HfHawkes
+use near_rattle_specs.HfQueue as HfQueue
+use near_rattle_specs.HfDislocation as HfDislocation
+
+-- Shared scales & data/record types
 abbrev pub BPS_SCALE : ℕ
-BPS_SCALE = 10000
+BPS_SCALE = Fees.BPS_SCALE
 
+abbrev pub INV_ZERO : ℕ
+INV_ZERO = GlftQuotes.INV_ZERO
+
+abbrev pub NANO_EQ_SCALE : ℕ
+NANO_EQ_SCALE = Accounting.NANO_EQ_SCALE
+
+abbrev pub Mode : Type 0
+Mode = Overlay.Mode
+
+abbrev pub OverlayCfg : Type 0
+OverlayCfg = Overlay.OverlayCfg
+
+abbrev pub OverlaySt : Type 0
+OverlaySt = Overlay.OverlaySt
+
+abbrev pub ExecCfg : Type 0
+ExecCfg = Accounting.ExecCfg
+
+abbrev pub SimBar : Type 0
+SimBar = Accounting.SimBar
+
+abbrev pub SimState : Type 0
+SimState = Accounting.SimState
+
+abbrev pub StepOut : Type 0
+StepOut = Accounting.StepOut
+
+abbrev pub ArbCfg : Type 0
+ArbCfg = MarginSafety.ArbCfg
+
+abbrev pub ArbBar : Type 0
+ArbBar = MarginSafety.ArbBar
+
+abbrev pub ArbState : Type 0
+ArbState = MarginSafety.ArbState
+
+abbrev pub ArbStepOut : Type 0
+ArbStepOut = MarginSafety.ArbStepOut
+
+-- Fees (11 symbols)
 abbrev pub min_n : ℕ → ℕ → ℕ
-min_n a b = cond (leb a b) a b
+min_n = Fees.min_n
 
 abbrev pub max_n : ℕ → ℕ → ℕ
-max_n a b = cond (leb a b) b a
+max_n = Fees.max_n
 
 abbrev pub sqrt_impact_bps : ℕ → ℕ → ℕ → ℕ
-sqrt_impact_bps eta_bps vol_bps sqrt_part = (eta_bps * vol_bps * sqrt_part) / 100000
+sqrt_impact_bps = Fees.sqrt_impact_bps
 
 abbrev pub taker_friction_bps : ℕ → ℕ → ℕ → ℕ
-taker_friction_bps taker_fee half_spread impact = taker_fee + half_spread + impact
+taker_friction_bps = Fees.taker_friction_bps
 
 abbrev pub adverse_selection_bps : ℕ → ℕ → ℕ
-adverse_selection_bps adv_coeff_bps toxicity_bps = (adv_coeff_bps * toxicity_bps) / BPS_SCALE
+adverse_selection_bps = Fees.adverse_selection_bps
 
 abbrev pub maker_expected_friction_bps : ℕ → ℕ → ℕ → ℕ
-maker_expected_friction_bps maker_fee adv_sel miss_penalty = maker_fee + adv_sel + miss_penalty
+maker_expected_friction_bps = Fees.maker_expected_friction_bps
+
+abbrev pub glft_net_maker_friction_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+glft_net_maker_friction_bps = Fees.glft_net_maker_friction_bps
+
+abbrev pub asymmetric_legged_cost_bps : ℕ → ℕ → ℕ
+asymmetric_legged_cost_bps = Fees.asymmetric_legged_cost_bps
 
 abbrev pub choose_exec_mode : ℕ → ℕ → ℕ → ℕ → ℕ
-choose_exec_mode urgency max_passive maker_bps taker_bps =
-  cond (leb urgency max_passive) (cond (leb maker_bps taker_bps) 0 1) 1
+choose_exec_mode = Fees.choose_exec_mode
 
 abbrev pub select_exec_cost_bps : ℕ → ℕ → ℕ → ℕ → ℕ
-select_exec_cost_bps urgency max_passive maker_bps taker_bps =
-  cond (leb urgency max_passive) (cond (leb maker_bps taker_bps) maker_bps taker_bps) taker_bps
+select_exec_cost_bps = Fees.select_exec_cost_bps
 
 abbrev pub trade_cost_units : ℕ → ℕ → ℕ → ℕ
-trade_cost_units equity turnover_bps friction_bps = (equity * turnover_bps * friction_bps) / 100000000
+trade_cost_units = Fees.trade_cost_units
 
+-- Execution (3 symbols)
 abbrev pub turnover_bps : ℕ → ℕ → ℕ
-turnover_bps w_old w_new = (w_old - w_new) + (w_new - w_old)
+turnover_bps = Execution.turnover_bps
 
 abbrev pub gp_next_weight_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
-gp_next_weight_bps w_cur w_aim band rate_bps max_w =
-  let cur = min_n w_cur max_w in
-  let aim = min_n w_aim max_w in
-  let rate = min_n rate_bps BPS_SCALE in
-  cond (leb cur aim)
-    (cond (leb (aim - cur) band) cur (cur + (((aim - band) - cur) * rate) / BPS_SCALE))
-    (cond (leb (cur - aim) band) cur (cur - ((cur - (aim + band)) * rate) / BPS_SCALE))
+gp_next_weight_bps = Execution.gp_next_weight_bps
 
 abbrev pub round_qty_floor : ℕ → ℕ → ℕ
-round_qty_floor qty step = (qty / step) * step
+round_qty_floor = Execution.round_qty_floor
+
+-- Overlay (7 symbols)
+abbrev pub overlay_arm : OverlaySt → OverlayCfg → OverlaySt
+overlay_arm = Overlay.overlay_arm
+
+abbrev pub overlay_disarm : OverlaySt → OverlaySt
+overlay_disarm = Overlay.overlay_disarm
+
+abbrev pub on_trade_closed : OverlaySt → OverlaySt
+on_trade_closed = Overlay.on_trade_closed
+
+abbrev pub overlay_evaluate : OverlaySt → OverlayCfg → ℕ → ℕ → OverlaySt
+overlay_evaluate = Overlay.overlay_evaluate
+
+abbrev pub can_enter : OverlaySt → Bool → Bool
+can_enter = Overlay.can_enter
+
+abbrev pub should_flatten : OverlaySt → Bool
+should_flatten = Overlay.should_flatten
+
+abbrev pub size_mult_bps : OverlaySt → OverlayCfg → ℕ
+size_mult_bps = Overlay.size_mult_bps
+
+-- Accounting (3 symbols)
+abbrev pub apply_bar_mtm : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+apply_bar_mtm = Accounting.apply_bar_mtm
+
+abbrev pub apply_bar_mtm_exact : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+apply_bar_mtm_exact = Accounting.apply_bar_mtm_exact
+
+abbrev pub step_sim : OverlayCfg → ExecCfg → SimState → SimBar → SimState × StepOut
+step_sim = Accounting.step_sim
+
+-- DeltaNeutral (2 symbols)
+abbrev pub abs_diff : ℕ → ℕ → ℕ
+abs_diff = DeltaNeutral.abs_diff
+
+abbrev pub dual_leg_wealth : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+dual_leg_wealth = DeltaNeutral.dual_leg_wealth
+
+-- BasisOu (8 symbols)
+abbrev pub dual_roundtrip_cost_bps : ℕ → ℕ → ℕ → ℕ
+dual_roundtrip_cost_bps = BasisOu.dual_roundtrip_cost_bps
+
+abbrev pub ou_entry_threshold_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+ou_entry_threshold_bps = BasisOu.ou_entry_threshold_bps
+
+abbrev pub ou_exit_threshold_bps : ℕ → ℕ → ℕ
+ou_exit_threshold_bps = BasisOu.ou_exit_threshold_bps
+
+abbrev pub ou_should_enter : ℕ → ℕ → ℕ → ℕ → Bool
+ou_should_enter = BasisOu.ou_should_enter
+
+abbrev pub ou_should_exit : ℕ → ℕ → ℕ → ℕ → Bool
+ou_should_exit = BasisOu.ou_should_exit
+
+abbrev pub ou_next_target_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+ou_next_target_bps = BasisOu.ou_next_target_bps
+
+abbrev pub bellman_should_exit : ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+bellman_should_exit = BasisOu.bellman_should_exit
+
+abbrev pub bellman_next_target_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+bellman_next_target_bps = BasisOu.bellman_next_target_bps
+
+-- GlftQuotes (6 symbols)
+abbrev pub glft_reservation_px : ℕ → ℕ → ℕ → ℕ
+glft_reservation_px = GlftQuotes.glft_reservation_px
+
+abbrev pub glft_half_spread_ticks : ℕ → ℕ → ℕ → ℕ → ℕ
+glft_half_spread_ticks = GlftQuotes.glft_half_spread_ticks
+
+abbrev pub glft_bid_px : ℕ → ℕ → ℕ
+glft_bid_px = GlftQuotes.glft_bid_px
+
+abbrev pub glft_ask_px : ℕ → ℕ → ℕ
+glft_ask_px = GlftQuotes.glft_ask_px
+
+abbrev pub glft_bid_lots : ℕ → ℕ → ℕ → ℕ
+glft_bid_lots = GlftQuotes.glft_bid_lots
+
+abbrev pub glft_ask_lots : ℕ → ℕ → ℕ → ℕ
+glft_ask_lots = GlftQuotes.glft_ask_lots
+
+-- MarginSafety (6 symbols)
+abbrev pub rebalance_spot_to_perp : ℕ → ℕ → ℕ → ℕ × ℕ
+rebalance_spot_to_perp = MarginSafety.rebalance_spot_to_perp
+
+abbrev pub perp_equity_after_spike : ℕ → ℕ → ℕ → ℕ
+perp_equity_after_spike = MarginSafety.perp_equity_after_spike
+
+abbrev pub perp_maint_margin_req : ℕ → ℕ → ℕ → ℕ
+perp_maint_margin_req = MarginSafety.perp_maint_margin_req
+
+abbrev pub uni_haircut_loss : ℕ → ℕ → ℕ → ℕ
+uni_haircut_loss = MarginSafety.uni_haircut_loss
+
+abbrev pub uni_adj_equity_after_spike : ℕ → ℕ → ℕ → ℕ → ℕ
+uni_adj_equity_after_spike = MarginSafety.uni_adj_equity_after_spike
+
+abbrev pub step_arb_bar : ArbCfg → ArbState → ArbBar → ArbState × ArbStepOut
+step_arb_bar = MarginSafety.step_arb_bar
+
+-- PortfolioAlloc (2 symbols)
+abbrev pub rotation_should_replace : ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+rotation_should_replace = PortfolioAlloc.rotation_should_replace
+
+abbrev pub alloc_cap_step : ℕ → ℕ → ℕ → ℕ × ℕ
+alloc_cap_step = PortfolioAlloc.alloc_cap_step
+
+-- HfHawkes (5 symbols)
+abbrev pub hawkes_decay_bps : ℕ → ℕ → ℕ
+hawkes_decay_bps = HfHawkes.hawkes_decay_bps
+
+abbrev pub hawkes_step_intensity : ℕ → ℕ → ℕ → ℕ → ℕ
+hawkes_step_intensity = HfHawkes.hawkes_step_intensity
+
+abbrev pub hawkes_imbalance_centered : ℕ → ℕ → ℕ → ℕ
+hawkes_imbalance_centered = HfHawkes.hawkes_imbalance_centered
+
+abbrev pub hawkes_toxic_cancel_ask : ℕ → ℕ → Bool
+hawkes_toxic_cancel_ask = HfHawkes.hawkes_toxic_cancel_ask
+
+abbrev pub hawkes_toxic_cancel_bid : ℕ → ℕ → Bool
+hawkes_toxic_cancel_bid = HfHawkes.hawkes_toxic_cancel_bid
+
+-- HfQueue (4 symbols)
+abbrev pub gtx_bid_admitted : ℕ → ℕ → Bool
+gtx_bid_admitted = HfQueue.gtx_bid_admitted
+
+abbrev pub gtx_ask_admitted : ℕ → ℕ → Bool
+gtx_ask_admitted = HfQueue.gtx_ask_admitted
+
+abbrev pub fifo_queue_step : ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
+fifo_queue_step = HfQueue.fifo_queue_step
+
+abbrev pub quote_preserve_priority : ℕ → ℕ → ℕ → ℕ → Bool
+quote_preserve_priority = HfQueue.quote_preserve_priority
+
+-- HfDislocation (4 symbols)
+abbrev pub hf_req_disloc_bps : ℕ → ℕ → ℕ → ℕ
+hf_req_disloc_bps = HfDislocation.hf_req_disloc_bps
+
+abbrev pub hf_add_lots_capped : ℕ → ℕ → ℕ → ℕ
+hf_add_lots_capped = HfDislocation.hf_add_lots_capped
+
+abbrev pub hf_red_lots_capped : ℕ → ℕ → ℕ
+hf_red_lots_capped = HfDislocation.hf_red_lots_capped
+
+abbrev pub hf_apply_fill_lots : ℕ → ℕ → ℕ → ℕ → ℕ
+hf_apply_fill_lots = HfDislocation.hf_apply_fill_lots

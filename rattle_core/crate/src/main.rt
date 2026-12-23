@@ -269,6 +269,107 @@ fn run_self_test() {
     assert_eq!(fifo_queue_step(125_000, 500_000, 400_000, 0).0, 0);
     assert_eq!(fifo_queue_step(125_000, 500_000, 580_000, 0).0, 80_000);
 
+    // Adversarial u64::MAX boundary soundness vs unbounded AnTT Nat theorems
+    assert!(!gtx_bid_admitted(u64::MAX, u64::MAX));
+    assert!(!gtx_bid_admitted(u64::MAX, 10));
+    assert!(!gtx_ask_admitted(u64::MAX, u64::MAX));
+    assert!(!gtx_ask_admitted(10, u64::MAX));
+    assert!(!rotation_should_replace(u64::MAX, u64::MAX, 1, 0, 0));
+    assert!(rotation_should_replace(u64::MAX - 10, u64::MAX, 3, 3, 4));
+    assert!(!hawkes_toxic_cancel_ask(u64::MAX, u64::MAX));
+    assert_eq!(hf_apply_fill_lots(u64::MAX, 5000, u64::MAX, 0), 5000);
+    assert_eq!(hf_apply_fill_lots(4000, 5000, u64::MAX, 1500), 3500);
+
+    // High-bit [2^63, u64::MAX] 4-variant AVX2 unsigned comparison parity
+    // (Proves avx2_cmpgt_u64 sign-bit flip prevents signed vpcmpgtq inversion!)
+    let hb_cfg = default_arb_cfg();
+    let hb_edge4 = [(1u64 << 63) + 50, 12, u64::MAX, 0];
+    let hb_zsig4 = [8u64, 8, 8, 8];
+    let hb_smk4 = [2u64, 3, 4, 2];
+    let hb_stk4 = [10u64, 11, 12, 10];
+    let hb_pmk4 = [2u64, 2, 3, 2];
+    let hb_ptk4 = [6u64, 7, 8, 6];
+    let hb_urg4 = [u64::MAX, 3000, 1u64 << 63, 0];
+    let hb_bo4 = [10_005u64, 9995, 10_002, 10_000];
+    let hb_fo4 = [10_000u64, 10_003, 10_000, 9999];
+    let hb_sfo4 = [u64::MAX, 10_005, 9970, 1u64 << 63];
+    let hb_sp4 = [1u64 << 63, u64::MAX, 10_100, (1u64 << 63) + 99];
+
+    let mut hb_eq_v0 = [EQ_SCALE; 4];
+    let mut hb_w_v0 = [2000u64, 3000, 1500, 4000];
+    let mut hb_safe_v0 = [0u64; 4];
+    let mut hb_eq_v1 = hb_eq_v0;
+    let mut hb_w_v1 = hb_w_v0;
+    let mut hb_safe_v1 = [0u64; 4];
+    let mut ln: usize = 0;
+    while ln < 4 {
+        let st = ArbState { equity: hb_eq_v0[ln], weight_bps: hb_w_v0[ln], perp_margin_bps: 5000 };
+        let bar = ArbBar {
+            expected_edge_bps: hb_edge4[ln], z_sigma_bps: hb_zsig4[ln],
+            spot_maker_bps: hb_smk4[ln], spot_taker_bps: hb_stk4[ln],
+            perp_maker_bps: hb_pmk4[ln], perp_taker_bps: hb_ptk4[ln],
+            urgency_bps: hb_urg4[ln], basis_pnl_offset_bps: hb_bo4[ln],
+            funding_event_offset_bps: hb_fo4[ln], signal_fund_offset_bps: hb_sfo4[ln],
+            price_spike_mult_bps: hb_sp4[ln],
+        };
+        let (st_n, out) = step_arb_bar(hb_cfg, st, bar);
+        hb_eq_v0[ln] = st_n.equity;
+        hb_w_v0[ln] = st_n.weight_bps;
+        hb_safe_v0[ln] = out.margin_safe;
+
+        let (eq1, w1, _, _, _, ms1) = step_arb_fast_branchless(
+            &hb_cfg, hb_eq_v1[ln], hb_w_v1[ln],
+            hb_edge4[ln], hb_zsig4[ln], hb_smk4[ln], hb_stk4[ln], hb_pmk4[ln], hb_ptk4[ln],
+            hb_urg4[ln], hb_bo4[ln], hb_fo4[ln], hb_sfo4[ln], hb_sp4[ln],
+        );
+        hb_eq_v1[ln] = eq1;
+        hb_w_v1[ln] = w1;
+        hb_safe_v1[ln] = ms1;
+        ln += 1;
+    }
+    // Lanes 0, 1, 3 have spike_mult >= 2^63 > 18000 => MUST trigger emergency flatten (margin_safe == 0)!
+    assert_eq!(hb_safe_v0, [0, 0, 1, 0]);
+    assert_eq!(hb_eq_v0, hb_eq_v1);
+    assert_eq!(hb_w_v0, hb_w_v1);
+    assert_eq!(hb_safe_v0, hb_safe_v1);
+
+    let mut hb_eq_v2 = [EQ_SCALE; 4];
+    let mut hb_w_v2 = [2000u64, 3000, 1500, 4000];
+    let (_, _, _, hb_safe_v2) = step_arb_simd_4lane(
+        &hb_cfg, &mut hb_eq_v2, &mut hb_w_v2,
+        &hb_edge4, &hb_zsig4, &hb_smk4, &hb_stk4, &hb_pmk4, &hb_ptk4,
+        &hb_urg4, &hb_bo4, &hb_fo4, &hb_sfo4, &hb_sp4,
+    );
+    assert_eq!(hb_eq_v0, hb_eq_v2, "High-bit u64 mismatch Variant 0 vs 4-Lane AVX2!");
+    assert_eq!(hb_w_v0, hb_w_v2, "High-bit u64 weight mismatch Variant 0 vs 4-Lane AVX2!");
+    assert_eq!(hb_safe_v0, hb_safe_v2, "High-bit u64 margin_safe mismatch Variant 0 vs 4-Lane AVX2!");
+
+    let mut hb_eq_v3 = [EQ_SCALE; 8];
+    let mut hb_w_v3 = [2000u64, 3000, 1500, 4000, 2000, 3000, 1500, 4000];
+    let hb_edge8 = [hb_edge4[0], hb_edge4[1], hb_edge4[2], hb_edge4[3], hb_edge4[0], hb_edge4[1], hb_edge4[2], hb_edge4[3]];
+    let hb_zsig8 = [8u64; 8];
+    let hb_smk8 = [hb_smk4[0], hb_smk4[1], hb_smk4[2], hb_smk4[3], hb_smk4[0], hb_smk4[1], hb_smk4[2], hb_smk4[3]];
+    let hb_stk8 = [hb_stk4[0], hb_stk4[1], hb_stk4[2], hb_stk4[3], hb_stk4[0], hb_stk4[1], hb_stk4[2], hb_stk4[3]];
+    let hb_pmk8 = [hb_pmk4[0], hb_pmk4[1], hb_pmk4[2], hb_pmk4[3], hb_pmk4[0], hb_pmk4[1], hb_pmk4[2], hb_pmk4[3]];
+    let hb_ptk8 = [hb_ptk4[0], hb_ptk4[1], hb_ptk4[2], hb_ptk4[3], hb_ptk4[0], hb_ptk4[1], hb_ptk4[2], hb_ptk4[3]];
+    let hb_urg8 = [hb_urg4[0], hb_urg4[1], hb_urg4[2], hb_urg4[3], hb_urg4[0], hb_urg4[1], hb_urg4[2], hb_urg4[3]];
+    let hb_bo8 = [hb_bo4[0], hb_bo4[1], hb_bo4[2], hb_bo4[3], hb_bo4[0], hb_bo4[1], hb_bo4[2], hb_bo4[3]];
+    let hb_fo8 = [hb_fo4[0], hb_fo4[1], hb_fo4[2], hb_fo4[3], hb_fo4[0], hb_fo4[1], hb_fo4[2], hb_fo4[3]];
+    let hb_sfo8 = [hb_sfo4[0], hb_sfo4[1], hb_sfo4[2], hb_sfo4[3], hb_sfo4[0], hb_sfo4[1], hb_sfo4[2], hb_sfo4[3]];
+    let hb_sp8 = [hb_sp4[0], hb_sp4[1], hb_sp4[2], hb_sp4[3], hb_sp4[0], hb_sp4[1], hb_sp4[2], hb_sp4[3]];
+    let (_, _, _, hb_safe_v3) = step_arb_simd_8lane(
+        &hb_cfg, &mut hb_eq_v3, &mut hb_w_v3,
+        &hb_edge8, &hb_zsig8, &hb_smk8, &hb_stk8, &hb_pmk8, &hb_ptk8,
+        &hb_urg8, &hb_bo8, &hb_fo8, &hb_sfo8, &hb_sp8,
+    );
+    let mut ln8: usize = 0;
+    while ln8 < 8 {
+        assert_eq!(hb_eq_v3[ln8], hb_eq_v0[ln8 % 4], "High-bit u64 eq mismatch 8-Lane AVX2!");
+        assert_eq!(hb_w_v3[ln8], hb_w_v0[ln8 % 4], "High-bit u64 weight mismatch 8-Lane AVX2!");
+        assert_eq!(hb_safe_v3[ln8], hb_safe_v0[ln8 % 4], "High-bit u64 safe mismatch 8-Lane AVX2!");
+        ln8 += 1;
+    }
+
     // 10,000-tick randomized 4-variant differential fuzz parity:
     //   Variant 0 (Plain) == Variant 1 (Fast Branchless SoA) == Variant 2 (4-Lane AVX2) == Variant 3 (8-Lane AVX2)
     let acfg = default_arb_cfg();

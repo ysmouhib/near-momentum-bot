@@ -5,6 +5,8 @@ High-Frequency Millisecond HedgeTicket Engine (`HfHawkes`, `HfQueue`, `HfDisloca
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -253,3 +255,69 @@ def test_hf_latency_sweep_on_real_slice():
     rows = hf_engine.run_hf_latency_sweep(sub, "NEARUSDT", latencies_ms=(1, 15, 150), cache_key="pytest_lat_40k")
     assert len(rows) == 3
     assert rows[0]["mean_gross_edge_bps"] >= rows[-1]["mean_gross_edge_bps"]
+
+
+def test_u64_max_boundary_invariants_across_python_and_js():
+    u64_max = (1 << 64) - 1
+    py_res = {
+        "gtx_bid_same_max": kernel_py.gtx_bid_admitted(u64_max, u64_max),
+        "gtx_bid_max_10": kernel_py.gtx_bid_admitted(u64_max, 10),
+        "gtx_bid_prev_max": kernel_py.gtx_bid_admitted(u64_max - 1, u64_max),
+        "gtx_ask_same_max": kernel_py.gtx_ask_admitted(u64_max, u64_max),
+        "gtx_ask_10_max": kernel_py.gtx_ask_admitted(10, u64_max),
+        "gtx_ask_max_prev": kernel_py.gtx_ask_admitted(u64_max, u64_max - 1),
+        "rot_overflow_false": kernel_py.rotation_should_replace(u64_max, u64_max, 1, 0, 0),
+        "rot_exact_true": kernel_py.rotation_should_replace(u64_max - 10, u64_max, 3, 3, 4),
+        "hawkes_ask_overflow_false": kernel_py.hawkes_toxic_cancel_ask(u64_max, u64_max),
+        "hawkes_ask_exact_true": kernel_py.hawkes_toxic_cancel_ask(u64_max, u64_max - 10_000),
+        "fill_lots_sat_cap": kernel_py.hf_apply_fill_lots(u64_max, 5000, u64_max, 0),
+        "fill_lots_sat_red": kernel_py.hf_apply_fill_lots(4000, 5000, u64_max, 1500),
+    }
+    assert py_res == {
+        "gtx_bid_same_max": False,
+        "gtx_bid_max_10": False,
+        "gtx_bid_prev_max": True,
+        "gtx_ask_same_max": False,
+        "gtx_ask_10_max": False,
+        "gtx_ask_max_prev": True,
+        "rot_overflow_false": False,
+        "rot_exact_true": True,
+        "hawkes_ask_overflow_false": False,
+        "hawkes_ask_exact_true": True,
+        "fill_lots_sat_cap": 5000,
+        "fill_lots_sat_red": 3500,
+    }
+
+    node_exe = Path(
+        shutil.which("node")
+        or (Path.home() / "node-install" / "extracted" / "node-v26.13.1-win-x64" / "node.exe")
+    )
+    engine_url = (ROOT / "web" / "engine.js").resolve().as_uri()
+    js_code = (
+        f'import {{ gtxBidAdmitted, gtxAskAdmitted, rotationShouldReplace, hawkesToxicCancelAsk, hfApplyFillLots }} from "{engine_url}";'
+        'const M = (1n << 64n) - 1n;'
+        'console.log(JSON.stringify({'
+        '  gtx_bid_same_max: gtxBidAdmitted(M, M),'
+        '  gtx_bid_max_10: gtxBidAdmitted(M, 10n),'
+        '  gtx_bid_prev_max: gtxBidAdmitted(M - 1n, M),'
+        '  gtx_ask_same_max: gtxAskAdmitted(M, M),'
+        '  gtx_ask_10_max: gtxAskAdmitted(10n, M),'
+        '  gtx_ask_max_prev: gtxAskAdmitted(M, M - 1n),'
+        '  rot_overflow_false: rotationShouldReplace(M, M, 1n, 0n, 0n),'
+        '  rot_exact_true: rotationShouldReplace(M - 10n, M, 3n, 3n, 4n),'
+        '  hawkes_ask_overflow_false: hawkesToxicCancelAsk(M, M),'
+        '  hawkes_ask_exact_true: hawkesToxicCancelAsk(M, M - 10000n),'
+        '  fill_lots_sat_cap: hfApplyFillLots(M, 5000n, M, 0n),'
+        '  fill_lots_sat_red: hfApplyFillLots(4000n, 5000n, M, 1500n),'
+        '}));'
+    )
+    proc = subprocess.run(
+        [str(node_exe), "--input-type=module", "-e", js_code],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+        check=True,
+    )
+    js_res = json.loads(proc.stdout.strip())
+    assert js_res == py_res

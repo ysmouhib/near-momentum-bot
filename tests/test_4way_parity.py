@@ -142,3 +142,31 @@ def test_native_rattle_arb_batch_and_5runtime_checksum_parity():
 
     dis = rattle_transpile.audit_avx2_disasm()
     assert dis["avx2_ymm_instruction_count"] >= 120
+
+
+def test_crate_specs_bridge_and_rattle_formal_grammar():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import run_antt
+
+    # Pure-Python contract symbol coverage check runs on EVERY OS / CI runner
+    static_bridge = run_antt.verify_specs_bridge(run_antt_check=False)
+    assert static_bridge["ok"] is True, f"Missing crate/specs/Lib.antt contracts: {static_bridge}"
+    assert static_bridge["referenced_count"] >= 61
+    assert static_bridge["missing_symbols"] == []
+
+    if run_antt.has_antt_toolchain() and run_antt.has_rattle_reference():
+        specs_bridge = run_antt.verify_specs_bridge(run_antt_check=True)
+        rattle_syntax = run_antt.run_rattle_syntax_audit()
+    else:
+        assert GOLDEN_ANTT.exists(), f"Missing golden AnTT artifact: {GOLDEN_ANTT}"
+        payload = json.loads(GOLDEN_ANTT.read_text(encoding="utf-8"))
+        specs_bridge = payload["specs_bridge"]
+        rattle_syntax = payload["rattle_syntax"]
+
+    assert specs_bridge["ok"] is True, f"Crate specs bridge AnTT check failed: {specs_bridge}"
+    assert specs_bridge["referenced_count"] >= 61
+    assert specs_bridge["missing_symbols"] == []
+    assert rattle_syntax["ok"] is True, f"RattleStage0 formal grammar check failed: {rattle_syntax}"
+    assert rattle_syntax["files_checked"] == 5
+    assert rattle_syntax["total_ast_items"] >= 119
+    assert rattle_syntax["negative_control_rejected"] is True

@@ -23,7 +23,18 @@ def _resolve_csv(data_dir: Path, symbol: str, interval: str) -> Path | None:
 
 
 def _cmd_verify_rattle(args) -> int:
-    r1 = subprocess.run([sys.executable, str(ROOT / "tools" / "run_antt.py"), "--check", "--dual-kernel", "--vectors"], check=False)
+    r1 = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "run_antt.py"),
+            "--check",
+            "--dual-kernel",
+            "--vectors",
+            "--specs-bridge",
+            "--rattle-syntax",
+        ],
+        check=False,
+    )
     if r1.returncode != 0:
         return r1.returncode
     r2 = subprocess.run([sys.executable, str(ROOT / "tools" / "rattle_transpile.py"), "--build", "--test", "--disasm"], check=False)
@@ -431,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=None, help="Path to config.yaml")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("verify-rattle", help="Run AnTT dual-kernel check + AVX2 Rattle build/disasm + 6-bug gate")
+    sub.add_parser("verify-rattle", help="Run AnTT dual-kernel check + crate specs bridge + RattleStage0 grammar + AVX2 build/disasm + 10-bug gate")
 
     p_bn = sub.add_parser("bench", help="Run 1,000,000-tick Rattle Efficiency & Soundness Benchmark Suite")
     p_bn.add_argument("--ticks", type=int, default=1_000_000)

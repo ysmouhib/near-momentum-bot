@@ -36,9 +36,9 @@ pub fn step_arb_fast_branchless(
     let passive_ok = urgency_bps <= cfg.max_passive_urgency_bps;
     let spot_c = select_mask_u64(passive_ok & (spot_maker_bps <= spot_taker_bps), spot_maker_bps, spot_taker_bps);
     let perp_c = select_mask_u64(passive_ok & (perp_maker_bps <= perp_taker_bps), perp_maker_bps, perp_taker_bps);
-    let dual_c = spot_c + perp_c;
+    let dual_c = spot_c.saturating_add(perp_c);
 
-    let entry_t = 2 * dual_c + cfg.safety_bps + z_sigma_bps;
+    let entry_t = dual_c.saturating_mul(2).saturating_add(cfg.safety_bps).saturating_add(z_sigma_bps);
     let exit_t = entry_t.saturating_sub(cfg.hysteresis_bps);
 
     let cw = min_branchless(weight_bps, cfg.max_weight_bps);
@@ -60,8 +60,7 @@ pub fn step_arb_fast_branchless(
 
     let up_edge = aim.saturating_sub(cfg.band_bps);
     let up_gap = up_edge.saturating_sub(cur);
-    let dn_edge = aim + cfg.band_bps;
-    let dn_gap = cur.saturating_sub(dn_edge);
+    let dn_gap = cur.saturating_sub(aim).saturating_sub(cfg.band_bps);
     let gap = select_mask_u64(up, up_gap, dn_gap);
     let delta = if in_band { 0 } else { (gap * rate) / BPS_SCALE };
 
