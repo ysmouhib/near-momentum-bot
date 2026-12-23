@@ -1,0 +1,290 @@
+{
+  "symbol": "AVAXUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "AVAXUSDT-1h-2025-06.zip",
+      "sha256": "8e40811059d938c5712025a8b4da934a547e30d2321ca7798741167c54f39505",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-07.zip",
+      "sha256": "418fee86ca2982601ea984410ae704dae45be9996f1d62d2a08956c0f373cdbd",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-08.zip",
+      "sha256": "62ec1683dcf0547aec1c8783b8a487691b63514b60fc1ea6887cf80e12c59c4f",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-09.zip",
+      "sha256": "6f9fa62b8c64dff5a53ca7dfd89279dab579d77628131584a408d361a4ccb507",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-10.zip",
+      "sha256": "43157d188aa8b4e9256e57e726fa6392281d96e887d1953a2d4be3e6ba32cb31",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-11.zip",
+      "sha256": "c7ae344aa41e5b34b56ea5fab523a5e6e7215c414fc5fa4a4e539f34ee8725cb",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-12.zip",
+      "sha256": "ac6fe1099f55e662a3f397c5a648bd1d4bed64912b87d008f5298edfb938a8de",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-01.zip",
+      "sha256": "07cdad4f3bb353884e58cc11a25d71390b6e3f5ffad7369caf163fbe790e011a",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-02.zip",
+      "sha256": "2834e667ffe2fbeeadb084ecb9a017c3f13ebd7600db422f082e32426dfa73f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-03.zip",
+      "sha256": "c8b548e7e2e82f748c5755241089a4ecb2bf622dccfde60faa929ca28ac2a285",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-04.zip",
+      "sha256": "e60fdbc7d9adca7c9f7aadfeee2223fe405ba6789f38896f90bdfc8dd55a3793",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-05.zip",
+      "sha256": "8193a3b0bf233fe579d0cdc28b29e94fba328d16b3272670e4760ac2d1aec6fb",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-06.zip",
+      "sha256": "cb246283db51b26687b5b87027f0a554b5f504b63524779f32a2a73937b26126",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-07.zip",
+      "sha256": "c62e46b3ac2c31f2555a46ab9bf583f1dfd308a47cfc967db8245a5946526a33",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-08.zip",
+      "sha256": "3a2a6f44e4ea17454ffc5973ae11a7098219c0a5d1c8aab72f907db6cdcfe7b3",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-09.zip",
+      "sha256": "329fc3e11ef3a851fc407c29e463cfdfbcf25078b0141d22f6383706bd0d63ce",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-10.zip",
+      "sha256": "91604ae22a1472488caed1dd5d9be652c54a34b3862109beb2baf67ddbb95322",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-11.zip",
+      "sha256": "ce82fcd1ab223e5f9c9381247d978fd688597eafd1d9a091923fee77f440cc98",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "AVAXUSDT-1h-2025-06.zip",
+      "sha256": "704b2961a9bc86f1e817962ba8cf63f3a6b0a55559595c6b51a020bdedf7771f",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-07.zip",
+      "sha256": "2790f3164f97785530cfb369e540b2efcfc0610f36782a63d0d765614660c0cd",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-08.zip",
+      "sha256": "28aca3def5a284c4c3bada1acb9f419c5afbf380f60322957013cb0b7d7eb5b8",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-09.zip",
+      "sha256": "78deea929f5962f785cc8ee57863189c4e51625f367eb3b86b9095e569793855",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-10.zip",
+      "sha256": "b8f43124972edb985af2443f69183ca128e75f93233c4eba1aa9f59da9bd848f",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-11.zip",
+      "sha256": "2615beaf43d4819a15264e6adc4cd6e9019539ab9620cd58b1027ff6e1462dbe",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2025-12.zip",
+      "sha256": "b422cc2a0e75d23d6e72e917d8655ebc50a3b7a2102b3592353893bbaa0d044c",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-01.zip",
+      "sha256": "841ad95dc050bf8235137aa6db14e379eb9a0cd5e904905bbbeb416226ca54bf",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-02.zip",
+      "sha256": "52b7c3ae67b9e5faa38d49697b0ab8a3058899dc159f949aa817eb91d0d43d08",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-03.zip",
+      "sha256": "dc9c74c842c8dc9d739f689bc1e6c843cfaa10a6aa9b66f7f14ef322e53f6991",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-04.zip",
+      "sha256": "330c5145366e46d3ce11c0554e549e250df703be7570184fefd86a4db4ad8eb7",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-05.zip",
+      "sha256": "eff9574f5906bbf0f026c91961f900c36e5379e5918802960aa6386b7946c141",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-06.zip",
+      "sha256": "d0deb5c979fbc81b7dfdd1b35c0bb5425941b5f7ac270f30baeaa466208e3edc",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-07.zip",
+      "sha256": "4375f0ac4ae192e863fb4722df9afec601409a3fa48e1f7bdcac0419f4159389",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-08.zip",
+      "sha256": "9b6515797f5fbdbd5aa4d44ab021be3602c4681138d79db794154e8a07f86975",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-09.zip",
+      "sha256": "0cebff0a67f03f9f460a66305d74b0f51dd3d6115184701a57bed5c0c5a16f69",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-10.zip",
+      "sha256": "4fee84769ad879ddcda18de0c00fa49b7cfb8526c8091455ac92326847dbcb4b",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-1h-2026-11.zip",
+      "sha256": "94b5e803af86670cc9216c9495c8a1334c022c2b2131f088dc28eaa3b9fa0328",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "AVAXUSDT-fundingRate-2025-06.zip",
+      "sha256": "dd24aae0ead63e998dcd4d5f2e84431c4792074d87e95d8f7449c4a13af05394",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-07.zip",
+      "sha256": "848d31809445344af44b459d37f1624e34251e2f31a80d1c2b3c43874c4cb65d",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-08.zip",
+      "sha256": "20e641197556b32c5ac4ec06e7c85880bea387b4eb75efa38778f1baabb32003",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-09.zip",
+      "sha256": "f73dd93bbfa3ff9d35c57058e3a52239d370a3605a753dfb9d3a73cffe053834",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-10.zip",
+      "sha256": "698b7e7898459b19d18a36d95dc8580d15c9fdfcf6e414fc4f645efd0a55e197",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-11.zip",
+      "sha256": "10dc01e52485b8ab471ad284a4c26c548c4caf2c1e08881425dad490c7db8bd5",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2025-12.zip",
+      "sha256": "033b66574531d243a67760a6679de6b181c1b0e7abcd9484f4f6fceab6074845",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-01.zip",
+      "sha256": "a0873e7123feeef469cabf9e97abe22810fe141092539ee03adec6d8849ec475",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-02.zip",
+      "sha256": "bf30b007a2ace0eab24012522b4f9cc65d34705313609d4fa34b9d6c4abae424",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-03.zip",
+      "sha256": "99d797f431a2c838dab0b0cc994f824d5504fdc23a907bdb091bd35bc5f9622e",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-04.zip",
+      "sha256": "65b607cb328fa7fc10ae0989455c5f309fc112eb403e6874b4e005e64af941f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-05.zip",
+      "sha256": "13dfb89d73e28b10121be4018fee2f3071bfe3fe8f73faafe813d3684bfb9ccb",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-06.zip",
+      "sha256": "d89f850bc8d231872575402ab9b514ad0f5a3bcffd00510127ecd694b82e5261",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-07.zip",
+      "sha256": "5bf8c87477bdefc138b26cc29945f4ec64137b8c58e3e4683407aad367874712",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-08.zip",
+      "sha256": "9fcb67ba7298b786401daa3605fb9839f1f1af5695100d0e10eaa3e99163c619",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-09.zip",
+      "sha256": "d89f166fe7daec69573d13fcd61e4443f245c3ffbc8f71b7582bbe30aee6d993",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-10.zip",
+      "sha256": "53fa047fbdd0aa3657c1b666bc956ad651008a2bedaadd8b5b6abc0c230816de",
+      "sha256_verified": true
+    },
+    {
+      "name": "AVAXUSDT-fundingRate-2026-11.zip",
+      "sha256": "9d7c710a00b1b96bec91ce864a3a0f61b632c99ff671379ab4349477545ab9b2",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

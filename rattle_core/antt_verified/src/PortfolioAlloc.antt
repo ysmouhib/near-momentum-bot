@@ -1,0 +1,94 @@
+-- Cross-Sectional Dynamic Carry Rotation & Concentration-Capped Knapsack Allocator.
+-- Formalizes:
+--   1. Anti-churn 4-leg rotation gate: never evict incumbent A for challenger B
+--      unless Edge(B) >= Edge(A) + exit_cost(A) + entry_cost(B) + rot_margin.
+--   2. Concentration-capped greedy budget knapsack: allocates total portfolio
+--      hedged notional across ranked pairs while proving BOTH per-asset hard
+--      concentration caps AND global portfolio budget conservation.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from std.Bool use Bool, true, false, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+from near_rattle_specs.Fees use min_n
+
+-- Anti-churn cross-sectional rotation gate:
+-- Challenger B may replace incumbent A only when challenger edge clears
+-- incumbent remaining edge + full 4-leg switch friction (exit A + enter B) + safety margin.
+abbrev pub rotation_should_replace : ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+rotation_should_replace incumbent_edge challenger_edge exit_cost_a entry_cost_b rot_margin_bps =
+  leb (incumbent_edge + exit_cost_a + entry_cost_b + rot_margin_bps) challenger_edge
+
+-- Single-asset concentration-capped budget allocation step.
+abbrev pub alloc_cap_step : ℕ → ℕ → ℕ → ℕ × ℕ
+alloc_cap_step rem_budget desired_w per_asset_cap =
+  let w = min_n rem_budget (min_n desired_w per_asset_cap) in
+  (w, rem_budget - w)
+
+-- Recursive greedy knapsack allocator over ranked desired weights.
+pub alloc_knapsack_list : ℕ → ℕ → List ℕ → List ℕ
+alloc_knapsack_list _ _ [] = []
+alloc_knapsack_list rem cap (d ∷ ds) =
+  let r = alloc_cap_step rem d cap in
+  r.0 ∷ alloc_knapsack_list r.1 cap ds
+
+pub sum_weights : List ℕ → ℕ
+sum_weights [] = 0
+sum_weights (w ∷ ws) = w + sum_weights ws
+
+pub all_le_cap : ℕ → List ℕ → Bool
+all_le_cap _ [] = true
+all_le_cap cap (w ∷ ws) = leb w cap && all_le_cap cap ws
+
+-- ============================================================================
+-- Machine-Checked Portfolio Allocation & Anti-Churn Theorems (Zero Holes)
+-- ============================================================================
+
+-- Theorem 1: Every admitted cross-sectional rotation clears full 4-leg switch friction.
+pub rotation_clears_4leg_switch_friction : (ea eb ca cb rm : ℕ) →
+  rotation_should_replace ea eb ca cb rm ≡ true →
+  ea + ca + cb ≤ eb
+rotation_clears_4leg_switch_friction ea eb ca cb rm h = grind h
+
+-- Theorem 2: Marginal challenger below full switch hurdle is strictly blocked from churning.
+pub rotation_blocks_marginal_churn : (ea eb ca cb rm : ℕ) →
+  eb < ea + ca + cb + rm →
+  rotation_should_replace ea eb ca cb rm ≡ false
+rotation_blocks_marginal_churn ea eb ca cb rm h = grind h
+
+-- Theorem 3: Single allocation step NEVER exceeds per-asset concentration cap.
+pub alloc_step_per_asset_bounded : (rem d cap : ℕ) →
+  (alloc_cap_step rem d cap).0 ≤ cap
+alloc_step_per_asset_bounded rem d cap = grind
+
+-- Theorem 4: Single allocation step conserves remaining portfolio budget identically.
+pub alloc_step_conserves_budget : (rem d cap : ℕ) →
+  let r = alloc_cap_step rem d cap in
+  r.0 + r.1 ≡ rem
+alloc_step_conserves_budget rem d cap = grind
+
+-- Theorem 5: Full cross-sectional knapsack sum NEVER exceeds total portfolio budget.
+pub knapsack_total_budget_bounded : (budget cap : ℕ) (xs : List ℕ) →
+  sum_weights (alloc_knapsack_list budget cap xs) ≤ budget
+unfolding alloc_knapsack_list sum_weights
+knapsack_total_budget_bounded budget _ [] = omega
+knapsack_total_budget_bounded budget cap (d ∷ ds) =
+  let r = alloc_cap_step budget d cap in
+  let ih : sum_weights (alloc_knapsack_list r.1 cap ds) ≤ r.1 =
+    knapsack_total_budget_bounded r.1 cap ds in
+  let hcons : r.0 + r.1 ≡ budget = alloc_step_conserves_budget budget d cap in
+  omega (ih, hcons)
+
+-- Theorem 6: Every individual asset in the knapsack allocation obeys the per-asset cap.
+pub knapsack_all_assets_capped : (budget cap : ℕ) (xs : List ℕ) →
+  all_le_cap cap (alloc_knapsack_list budget cap xs) ≡ true
+unfolding alloc_knapsack_list all_le_cap
+knapsack_all_assets_capped _ _ [] = refl
+knapsack_all_assets_capped budget cap (d ∷ ds) =
+  let r = alloc_cap_step budget d cap in
+  let hhead : r.0 ≤ cap = alloc_step_per_asset_bounded budget d cap in
+  let htail : all_le_cap cap (alloc_knapsack_list r.1 cap ds) ≡ true =
+    knapsack_all_assets_capped r.1 cap ds in
+  grind (hhead, htail)

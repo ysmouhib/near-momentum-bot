@@ -2,7 +2,7 @@
 -- Almgren-Chriss square-root market impact, and optimal Maker/Taker selection.
 -- Fixed-point scale: 1 bps = 1, 100% = 10000 bps.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from native.Bool use leb
 from std.Bool use cond
 from std.Path use ◌≡◌
@@ -38,6 +38,18 @@ adverse_selection_bps adv_coeff_bps toxicity_bps =
 abbrev pub maker_expected_friction_bps : ℕ → ℕ → ℕ → ℕ
 maker_expected_friction_bps maker_fee adv_sel miss_penalty =
   maker_fee + adv_sel + miss_penalty
+
+-- GLFT net passive maker friction accounting for conservative half-spread capture,
+-- strictly floored at the exchange maker fee via Nat truncating subtraction:
+--   net_maker = maker_fee + max(0, (adv_sel + miss_penalty) - spread_capture)
+abbrev pub glft_net_maker_friction_bps : ℕ → ℕ → ℕ → ℕ → ℕ
+glft_net_maker_friction_bps maker_fee adv_sel miss_penalty spread_cap =
+  maker_fee + ((adv_sel + miss_penalty) - spread_cap)
+
+-- Asymmetric atomic-hedge legged execution cost (Maker Spot + Immediate IOC Perp Taker).
+abbrev pub asymmetric_legged_cost_bps : ℕ → ℕ → ℕ
+asymmetric_legged_cost_bps spot_maker perp_taker =
+  spot_maker + perp_taker
 
 -- Execution mode selector:
 --   0 = MAKER_POST_ONLY when urgency <= max_passive_urgency and maker <= taker
@@ -103,3 +115,19 @@ urgent_forces_taker u umax mk tk h = (grind h, grind h)
 -- Theorem 8: Zero turnover incurs zero fee units.
 pub zero_turnover_zero_cost : (eq fr : ℕ) → trade_cost_units eq 0 fr ≡ 0
 zero_turnover_zero_cost eq fr = omega
+
+-- Theorem 9: GLFT net maker friction NEVER falls below the exchange maker fee floor.
+pub glft_net_maker_ge_exchange_fee : (mf adv mp scap : ℕ) →
+  mf ≤ glft_net_maker_friction_bps mf adv mp scap
+glft_net_maker_ge_exchange_fee mf adv mp scap = omega
+
+-- Theorem 10: GLFT net maker friction NEVER exceeds raw un-captured maker friction.
+pub glft_net_maker_le_raw_maker : (mf adv mp scap : ℕ) →
+  glft_net_maker_friction_bps mf adv mp scap ≤ maker_expected_friction_bps mf adv mp
+glft_net_maker_le_raw_maker mf adv mp scap = omega
+
+-- Theorem 11: Asymmetric Spot-Maker + Perp-Taker legged cost is bracketed by Dual-Maker and Dual-Taker.
+pub asymmetric_legged_cost_bounded : (sm st pm pt : ℕ) →
+  sm ≤ st → pm ≤ pt →
+  (sm + pm ≤ asymmetric_legged_cost_bps sm pt) × (asymmetric_legged_cost_bps sm pt ≤ st + pt)
+asymmetric_legged_cost_bounded sm st pm pt h1 h2 = (omega h2, omega h1)

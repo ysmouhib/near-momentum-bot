@@ -1,0 +1,290 @@
+{
+  "symbol": "DOGEUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "DOGEUSDT-1h-2025-06.zip",
+      "sha256": "1822cbf2d40ca371e441219d082042cbf55ed415c3c8fb3b99fa040d538afc07",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-07.zip",
+      "sha256": "2f089b8d4e9cbbd0b1ebd79f5639dc2b0165c8c16303bc06a054947c8531b036",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-08.zip",
+      "sha256": "20bc76ffb6c56632f2edc6d0ed8b010a660156cb65f4d07596cd751087c6d793",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-09.zip",
+      "sha256": "f8e656ae978eba09aa8980bdc5dc8912e4c5eb0311aa0b2cb4eee9feda6080ac",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-10.zip",
+      "sha256": "0ef51b722646174c57641fe6603a05b130afbe2f47df695f0f1d4c21ca04ca80",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-11.zip",
+      "sha256": "d576e47a290c7992a6392b7a3c3b3acc04427299f73cf95fd6894e4ddd75cff4",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-12.zip",
+      "sha256": "01c3cf92a955ea881cb0266a407a57e9cc082c2b1de24e6d5296ced7fc765f63",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-01.zip",
+      "sha256": "85a12aeff573262ae189ac7fff4e54f5513fefbfa67622d0b9e0f8b63f11fe86",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-02.zip",
+      "sha256": "e2bae3f3bda30259f64489e91c5b27af7fb5fd3e7c933a5c8424fbbc725f195e",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-03.zip",
+      "sha256": "11dfbfb5950e2677444bc930f7fe54ffa455602c3faa75267fc267be38f52c6f",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-04.zip",
+      "sha256": "bc53491c0dba0281dd0f4d169276fa6d54129ab32beb6e60bb9b634f748cf136",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-05.zip",
+      "sha256": "4bf9c05d5c36690932f5bee4d90e6ac36ad977d540f1e3ac10bf84a3f456b478",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-06.zip",
+      "sha256": "5a158fea8c3fee7a105445ecb9cfba6e8a2750d2fcf849677059b8f50ac84119",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-07.zip",
+      "sha256": "137c377cfe9d813f2abd6f416c584c85627ce8cc80b539912dd92b27cabf4dee",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-08.zip",
+      "sha256": "802b00c4ad87451236c912823e807eb5803d066c3403cc0202cc9af68929eda4",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-09.zip",
+      "sha256": "e2b23f627c05cfb11de42391ceb77f0232806636b13735b78413a868c08acfba",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-10.zip",
+      "sha256": "6ed0d13a64172d7a0e21b3dfa559e810b385996fad04623a66c4bd24d98ca273",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-11.zip",
+      "sha256": "7a8c919979e3d5158ed873683a40258a7cf3159e6be987649a0aa5dd8b208963",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "DOGEUSDT-1h-2025-06.zip",
+      "sha256": "9a15a61f50ede3a051bcd04f31f5989f01bc4d07c4421fa84d53e65bb75eee04",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-07.zip",
+      "sha256": "e69cbf8ea04f67369d12bc54d26e2e041c33a0099b398d7372500efeff0130d7",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-08.zip",
+      "sha256": "bc384b2253ad9d7fc4e6633aa053ec91df72339b2dc7760bfa33187d021cdfd5",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-09.zip",
+      "sha256": "39e138a7cd56e74f5f18eff6569712f86dc87789621c75d8787cc544d6f60881",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-10.zip",
+      "sha256": "df73f1b2509f9d33d2956c8adc42f1d5ceb7c54aa1622cd5b2ca5680a7b38dbe",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-11.zip",
+      "sha256": "ba04cf65120b38cda631142bf739a7c69f330021d7b568173e4678eb60c81d55",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2025-12.zip",
+      "sha256": "58a8271d49a8dd9fcf3044849e8fdbb4722b70b4e00061464bdcb069529b5442",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-01.zip",
+      "sha256": "cbc685e1bc177a494010c94b040bebcc9eaba60b7650f38fec08cbdfcaa57e2c",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-02.zip",
+      "sha256": "eaf60970a1ec65c6249ea96ab981a2c408c80905a3bf86069b526a0ac3785e93",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-03.zip",
+      "sha256": "a860e9dd8d6f336f8b00ced16765c7204481eb62a8ae07b38cbfc6979b922a41",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-04.zip",
+      "sha256": "5ff55e9f57612317342b5b7376a173ded35f303b952c2deb46d33d2379449ce0",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-05.zip",
+      "sha256": "57b1a7622b5dc452882376e8aa9374d94a054f68f54719962ac9bbd6d1a10e3b",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-06.zip",
+      "sha256": "a7f64ab230b73294500e5e12efcb2ca7e6124e067dc5509f4874909a578f7dfd",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-07.zip",
+      "sha256": "74da55c804cb4a3bea951205b24bd2583c360624e0abdc43eb51dd54d4920ccc",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-08.zip",
+      "sha256": "71247f5f7704590576a4cecef0606135f8601a46ae91d1368aab0dbb809e736a",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-09.zip",
+      "sha256": "554d03c9b5f688e25d7143791099884de8f4c582240aabe934eeca917e91f0c7",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-10.zip",
+      "sha256": "ea95f5acc38193e72c50ddfd0c7abbe9690b803d11d0a2b0059fe55f23602cc2",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-1h-2026-11.zip",
+      "sha256": "7a1f43fad98bcb9d07f7829eb0497c4264cb5c2cf7827faf384f4742c545a55b",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "DOGEUSDT-fundingRate-2025-06.zip",
+      "sha256": "5a18b464cd2d6a6e106c497a5e265327762cff0ee86ebcf8fd20e0150d5a67a5",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-07.zip",
+      "sha256": "e56f1173899b2be5b35e14cdd61d6549dfed04bd2eacc1673285fbc067affe11",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-08.zip",
+      "sha256": "c73e14c91a6e44f2a7a4795c845f54f0c82fac1529dd0852c66c52175d76ff53",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-09.zip",
+      "sha256": "1105b391de748f50048b5590f6a5265fcb2a6354ec8a6ac3ba79b5ca734aa9cc",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-10.zip",
+      "sha256": "6217d0bc8ab8abe35dd0c56d18cc008e8a8e36adef2be37ed9ccbf3c91c71d0a",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-11.zip",
+      "sha256": "ea4b56653bb13210c5fbdeceb668f632b15a8fe6e7676d1afcbbcb5a019d92f4",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2025-12.zip",
+      "sha256": "8e84dea86eb7fe0cb7b2f9278f0df0479b68ae10ac9b6ade872372888769f874",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-01.zip",
+      "sha256": "73c2760e0bf4a5dd8af31d1f03ba1e6d213aa1ed42da17a8c537f28c7f033f44",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-02.zip",
+      "sha256": "5a82031b9e3009265751cf02853ded1e1649bd3c2c3c764d5e50e64edc944a6e",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-03.zip",
+      "sha256": "f4b2222b88d3cf518939c38a20fdd224629c3844a8d2f710c8c14e4fe9409d85",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-04.zip",
+      "sha256": "1a041267001c6417220e595f9c723919eec3b2e317012a8cfd22f95ac8105ceb",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-05.zip",
+      "sha256": "99411bbfdc7508a498204faf9ce3f02958f484828a5ffd309b6c267b89c89ba6",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-06.zip",
+      "sha256": "b701956a49aa6e9daf692eccbe0c79be94dd3e0dbacde8996852f551a5fbfdba",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-07.zip",
+      "sha256": "c057c34d18f83d10284d62eed9d377cb195e8ba12f0cc272a1cb7c34aafdb40b",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-08.zip",
+      "sha256": "e94b7f308b5182da6bc8cd121ff4cde1dd185a75cc755ba774a15446c8909dd9",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-09.zip",
+      "sha256": "c16b0e33fa893bc12f9cdb2a89fd2eef29c50fbe1de5d0b594cbb0cd0e03a7cb",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-10.zip",
+      "sha256": "ed296e4642c75287bba2dc1cafb64007122222f5bb5247137f452c84fdef7eca",
+      "sha256_verified": true
+    },
+    {
+      "name": "DOGEUSDT-fundingRate-2026-11.zip",
+      "sha256": "4a8c2a30f3ee61b91fda88987688551dcbe12fce9120dae1283850627e380043",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

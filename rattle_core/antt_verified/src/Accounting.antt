@@ -109,3 +109,24 @@ pub higher_cost_never_helps_bar : (eq w_next turn c1 c2 ret_off fund_off : ℕ) 
 higher_cost_never_helps_bar eq w_next turn c1 c2 ret_off fund_off h =
   let hfee : (eq * turn * c1) / 100000000 ≤ (eq * turn * c2) / 100000000 = grind h in
   grind hfee
+
+-- Nano-dollar precision scale (1_000_000_000 = 1.000000000) eliminating high-frequency
+-- 1-minute integer floor-truncation drift across 100,000+ bars.
+abbrev pub NANO_EQ_SCALE : ℕ
+NANO_EQ_SCALE = 1000000000
+
+abbrev pub apply_bar_mtm_exact : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+apply_bar_mtm_exact eq_nano w_next turnover exec_cost_bps ret_offset fund_offset =
+  apply_bar_mtm eq_nano w_next turnover exec_cost_bps ret_offset fund_offset
+
+-- Theorem 3: Zero active weight and zero turnover strictly preserve cash equity.
+pub mtm_zero_weight_zero_turn_conserves_equity : (eq c ret_off fund_off : ℕ) →
+  apply_bar_mtm_exact eq 0 0 c ret_off fund_off ≡ eq
+mtm_zero_weight_zero_turn_conserves_equity eq c ret_off fund_off = grind
+
+-- Theorem 4: Nano-precision MTM also obeys strict execution-cost monotonicity.
+pub mtm_exact_higher_cost_never_helps : (eq w_next turn c1 c2 ret_off fund_off : ℕ) →
+  c1 ≤ c2 →
+  apply_bar_mtm_exact eq w_next turn c2 ret_off fund_off ≤ apply_bar_mtm_exact eq w_next turn c1 ret_off fund_off
+mtm_exact_higher_cost_never_helps eq w_next turn c1 c2 ret_off fund_off h =
+  higher_cost_never_helps_bar eq w_next turn c1 c2 ret_off fund_off h

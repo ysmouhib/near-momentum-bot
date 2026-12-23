@@ -16,6 +16,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut mode = String::from("parity-vectors");
     let mut ticks: usize = 1_000_000;
+    let mut tick_bin = String::new();
+    let mut cfg_csv = String::new();
     let mut i: usize = 1;
     while i < args.len() {
         if args[i] == "--mode" && i + 1 < args.len() {
@@ -23,6 +25,12 @@ fn main() {
             i += 2;
         } else if args[i] == "--ticks" && i + 1 < args.len() {
             ticks = args[i + 1].parse::<usize>().unwrap_or(1_000_000);
+            i += 2;
+        } else if args[i] == "--tick-bin" && i + 1 < args.len() {
+            tick_bin = args[i + 1].clone();
+            i += 2;
+        } else if args[i] == "--hf-cfg" && i + 1 < args.len() {
+            cfg_csv = args[i + 1].clone();
             i += 2;
         } else {
             i += 1;
@@ -40,6 +48,8 @@ fn main() {
         run_arb_batch_csv();
     } else if mode == "bench" {
         run_benchmark(ticks);
+    } else if mode == "hf-tick-sim" {
+        run_hf_tick_sim_cli(&tick_bin, &cfg_csv);
     } else {
         eprintln!("unknown mode: {}", mode);
         std::process::exit(2);
@@ -247,8 +257,20 @@ fn run_self_test() {
     let req90 = perp_maint_margin_req(500_000, 19_000, 500);
     assert!(req90 < eq90);
 
-    // 10,000-tick randomized 3-variant differential fuzz parity:
-    //   Variant 0 (Plain) == Variant 1 (Fast Branchless SoA) == Variant 2 (4-Lane AVX2 SIMD)
+    // +100% spike Unified PM solvency, knapsack, Hawkes, FIFO queue & dislocation checks
+    let uni100 = uni_adj_equity_after_spike(1_000_000, 900_000, 20_000, 8_000);
+    let req100 = perp_maint_margin_req(900_000, 20_000, 500);
+    assert!(req100 < uni100);
+    assert_eq!(alloc_knapsack_sum(9000, 3000, &[4000, 3500, 2500, 3000]), 9000);
+    assert_eq!(hawkes_decay_bps(0, 400), 10_000);
+    assert!(hawkes_decay_bps(400, 400) < hawkes_decay_bps(200, 400));
+    assert!(gtx_bid_admitted(3027, 3028));
+    assert!(!gtx_bid_admitted(3028, 3028));
+    assert_eq!(fifo_queue_step(125_000, 500_000, 400_000, 0).0, 0);
+    assert_eq!(fifo_queue_step(125_000, 500_000, 580_000, 0).0, 80_000);
+
+    // 10,000-tick randomized 4-variant differential fuzz parity:
+    //   Variant 0 (Plain) == Variant 1 (Fast Branchless SoA) == Variant 2 (4-Lane AVX2) == Variant 3 (8-Lane AVX2)
     let acfg = default_arb_cfg();
     let batch = generate_bench_batch(10_000);
     let mut eq0 = [EQ_SCALE; 4];
@@ -269,34 +291,41 @@ fn run_self_test() {
     assert_eq!(eq0, eq2);
     assert_eq!(w0, w1);
     assert_eq!(w0, w2);
+
+    // Also verify 8-lane Dual-YMM pipeline matches Plain & 4-Lane across 10,000 ticks (1,250 8-asset steps)
+    let (h8_0, _, _, _, _, _) = measure_variant(&acfg, &batch, 1250, 250, 0);
+    let (h8_2, _, _, _, _, _) = measure_variant(&acfg, &batch, 1250, 250, 2);
+    let (h8_3, _, _, _, _, _) = measure_variant(&acfg, &batch, 1250, 250, 3);
+    assert_eq!(h8_0, h8_2, "8-asset Plain != 4-Lane AVX2!");
+    assert_eq!(h8_0, h8_3, "8-asset Plain != 8-Lane Dual-YMM AVX2!");
 }
 
 #[unconfined]
 fn measure_variant(
     cfg: &ArbCfg,
     batch: &ArbSoaBatch,
-    total_steps: usize,
-    chunk_steps: usize,
+    total_steps8: usize,
+    chunk_steps8: usize,
     kind: u64,
 ) -> (u64, u64, f64, f64, f64, f64) {
-    let mut eq = [EQ_SCALE; 4];
-    let mut w = [0u64; 4];
-    let n_chunks = (total_steps + chunk_steps - 1) / chunk_steps;
+    let mut eq = [EQ_SCALE; 8];
+    let mut w = [0u64; 8];
+    let n_chunks = (total_steps8 + chunk_steps8 - 1) / chunk_steps8;
     let mut chunk_ns_per_tick: Vec<f64> = Vec::with_capacity(n_chunks);
     let mut hash: u64 = 0xcbf29ce484222325;
 
     let t_all = Instant::now();
     let mut offset: usize = 0;
-    while offset < total_steps {
-        let len = if offset + chunk_steps <= total_steps { chunk_steps } else { total_steps - offset };
+    while offset < total_steps8 {
+        let len = if offset + chunk_steps8 <= total_steps8 { chunk_steps8 } else { total_steps8 - offset };
         let t0 = Instant::now();
         let mut idx = offset;
         let end = offset + len;
         if kind == 0 {
             while idx < end {
-                let base = idx * 4;
+                let base = idx * 8;
                 let mut lane = 0;
-                while lane < 4 {
+                while lane < 8 {
                     let k = base + lane;
                     let st = ArbState { equity: eq[lane], weight_bps: w[lane], perp_margin_bps: 5000 };
                     let bar = ArbBar {
@@ -328,9 +357,9 @@ fn measure_variant(
             }
         } else if kind == 1 {
             while idx < end {
-                let base = idx * 4;
+                let base = idx * 8;
                 let mut lane = 0;
-                while lane < 4 {
+                while lane < 8 {
                     let k = base + lane;
                     let (eq_n, w_n, turn, dual_c, fee, ms) = step_arb_fast_branchless(
                         cfg,
@@ -361,25 +390,96 @@ fn measure_variant(
                 }
                 idx += 1;
             }
+        } else if kind == 2 {
+            while idx < end {
+                let mut half = 0;
+                while half < 2 {
+                    let b = idx * 8 + half * 4;
+                    let mut eq_h = [eq[half * 4], eq[half * 4 + 1], eq[half * 4 + 2], eq[half * 4 + 3]];
+                    let mut w_h = [w[half * 4], w[half * 4 + 1], w[half * 4 + 2], w[half * 4 + 3]];
+                    let edge = [batch.expected_edge_bps[b], batch.expected_edge_bps[b + 1], batch.expected_edge_bps[b + 2], batch.expected_edge_bps[b + 3]];
+                    let zsig = [batch.z_sigma_bps[b], batch.z_sigma_bps[b + 1], batch.z_sigma_bps[b + 2], batch.z_sigma_bps[b + 3]];
+                    let smk = [batch.spot_maker_bps[b], batch.spot_maker_bps[b + 1], batch.spot_maker_bps[b + 2], batch.spot_maker_bps[b + 3]];
+                    let stk = [batch.spot_taker_bps[b], batch.spot_taker_bps[b + 1], batch.spot_taker_bps[b + 2], batch.spot_taker_bps[b + 3]];
+                    let pmk = [batch.perp_maker_bps[b], batch.perp_maker_bps[b + 1], batch.perp_maker_bps[b + 2], batch.perp_maker_bps[b + 3]];
+                    let ptk = [batch.perp_taker_bps[b], batch.perp_taker_bps[b + 1], batch.perp_taker_bps[b + 2], batch.perp_taker_bps[b + 3]];
+                    let urg = [batch.urgency_bps[b], batch.urgency_bps[b + 1], batch.urgency_bps[b + 2], batch.urgency_bps[b + 3]];
+                    let bo = [batch.basis_pnl_offset_bps[b], batch.basis_pnl_offset_bps[b + 1], batch.basis_pnl_offset_bps[b + 2], batch.basis_pnl_offset_bps[b + 3]];
+                    let fo = [batch.funding_event_offset_bps[b], batch.funding_event_offset_bps[b + 1], batch.funding_event_offset_bps[b + 2], batch.funding_event_offset_bps[b + 3]];
+                    let sfo = [batch.signal_fund_offset_bps[b], batch.signal_fund_offset_bps[b + 1], batch.signal_fund_offset_bps[b + 2], batch.signal_fund_offset_bps[b + 3]];
+                    let sp = [batch.price_spike_mult_bps[b], batch.price_spike_mult_bps[b + 1], batch.price_spike_mult_bps[b + 2], batch.price_spike_mult_bps[b + 3]];
+                    let (turn_arr, dual_arr, fee_arr, safe_arr) = step_arb_simd_4lane(
+                        cfg, &mut eq_h, &mut w_h, &edge, &zsig, &smk, &stk, &pmk, &ptk, &urg, &bo, &fo, &sfo, &sp,
+                    );
+                    let mut lane = 0;
+                    while lane < 4 {
+                        eq[half * 4 + lane] = eq_h[lane];
+                        w[half * 4 + lane] = w_h[lane];
+                        hash ^= eq_h[lane]
+                            .wrapping_add(w_h[lane] << 1)
+                            .wrapping_add(turn_arr[lane] << 17)
+                            .wrapping_add(fee_arr[lane] << 33)
+                            .wrapping_add(dual_arr[lane] << 49)
+                            .wrapping_add(safe_arr[lane]);
+                        hash = hash.wrapping_mul(0x100000001b3);
+                        lane += 1;
+                    }
+                    half += 1;
+                }
+                idx += 1;
+            }
         } else {
             while idx < end {
-                let b = idx * 4;
-                let edge = [batch.expected_edge_bps[b], batch.expected_edge_bps[b + 1], batch.expected_edge_bps[b + 2], batch.expected_edge_bps[b + 3]];
-                let zsig = [batch.z_sigma_bps[b], batch.z_sigma_bps[b + 1], batch.z_sigma_bps[b + 2], batch.z_sigma_bps[b + 3]];
-                let smk = [batch.spot_maker_bps[b], batch.spot_maker_bps[b + 1], batch.spot_maker_bps[b + 2], batch.spot_maker_bps[b + 3]];
-                let stk = [batch.spot_taker_bps[b], batch.spot_taker_bps[b + 1], batch.spot_taker_bps[b + 2], batch.spot_taker_bps[b + 3]];
-                let pmk = [batch.perp_maker_bps[b], batch.perp_maker_bps[b + 1], batch.perp_maker_bps[b + 2], batch.perp_maker_bps[b + 3]];
-                let ptk = [batch.perp_taker_bps[b], batch.perp_taker_bps[b + 1], batch.perp_taker_bps[b + 2], batch.perp_taker_bps[b + 3]];
-                let urg = [batch.urgency_bps[b], batch.urgency_bps[b + 1], batch.urgency_bps[b + 2], batch.urgency_bps[b + 3]];
-                let bo = [batch.basis_pnl_offset_bps[b], batch.basis_pnl_offset_bps[b + 1], batch.basis_pnl_offset_bps[b + 2], batch.basis_pnl_offset_bps[b + 3]];
-                let fo = [batch.funding_event_offset_bps[b], batch.funding_event_offset_bps[b + 1], batch.funding_event_offset_bps[b + 2], batch.funding_event_offset_bps[b + 3]];
-                let sfo = [batch.signal_fund_offset_bps[b], batch.signal_fund_offset_bps[b + 1], batch.signal_fund_offset_bps[b + 2], batch.signal_fund_offset_bps[b + 3]];
-                let sp = [batch.price_spike_mult_bps[b], batch.price_spike_mult_bps[b + 1], batch.price_spike_mult_bps[b + 2], batch.price_spike_mult_bps[b + 3]];
-                let (turn_arr, dual_arr, fee_arr, safe_arr) = step_arb_simd_4lane(
+                let b = idx * 8;
+                let edge = [
+                    batch.expected_edge_bps[b], batch.expected_edge_bps[b + 1], batch.expected_edge_bps[b + 2], batch.expected_edge_bps[b + 3],
+                    batch.expected_edge_bps[b + 4], batch.expected_edge_bps[b + 5], batch.expected_edge_bps[b + 6], batch.expected_edge_bps[b + 7],
+                ];
+                let zsig = [
+                    batch.z_sigma_bps[b], batch.z_sigma_bps[b + 1], batch.z_sigma_bps[b + 2], batch.z_sigma_bps[b + 3],
+                    batch.z_sigma_bps[b + 4], batch.z_sigma_bps[b + 5], batch.z_sigma_bps[b + 6], batch.z_sigma_bps[b + 7],
+                ];
+                let smk = [
+                    batch.spot_maker_bps[b], batch.spot_maker_bps[b + 1], batch.spot_maker_bps[b + 2], batch.spot_maker_bps[b + 3],
+                    batch.spot_maker_bps[b + 4], batch.spot_maker_bps[b + 5], batch.spot_maker_bps[b + 6], batch.spot_maker_bps[b + 7],
+                ];
+                let stk = [
+                    batch.spot_taker_bps[b], batch.spot_taker_bps[b + 1], batch.spot_taker_bps[b + 2], batch.spot_taker_bps[b + 3],
+                    batch.spot_taker_bps[b + 4], batch.spot_taker_bps[b + 5], batch.spot_taker_bps[b + 6], batch.spot_taker_bps[b + 7],
+                ];
+                let pmk = [
+                    batch.perp_maker_bps[b], batch.perp_maker_bps[b + 1], batch.perp_maker_bps[b + 2], batch.perp_maker_bps[b + 3],
+                    batch.perp_maker_bps[b + 4], batch.perp_maker_bps[b + 5], batch.perp_maker_bps[b + 6], batch.perp_maker_bps[b + 7],
+                ];
+                let ptk = [
+                    batch.perp_taker_bps[b], batch.perp_taker_bps[b + 1], batch.perp_taker_bps[b + 2], batch.perp_taker_bps[b + 3],
+                    batch.perp_taker_bps[b + 4], batch.perp_taker_bps[b + 5], batch.perp_taker_bps[b + 6], batch.perp_taker_bps[b + 7],
+                ];
+                let urg = [
+                    batch.urgency_bps[b], batch.urgency_bps[b + 1], batch.urgency_bps[b + 2], batch.urgency_bps[b + 3],
+                    batch.urgency_bps[b + 4], batch.urgency_bps[b + 5], batch.urgency_bps[b + 6], batch.urgency_bps[b + 7],
+                ];
+                let bo = [
+                    batch.basis_pnl_offset_bps[b], batch.basis_pnl_offset_bps[b + 1], batch.basis_pnl_offset_bps[b + 2], batch.basis_pnl_offset_bps[b + 3],
+                    batch.basis_pnl_offset_bps[b + 4], batch.basis_pnl_offset_bps[b + 5], batch.basis_pnl_offset_bps[b + 6], batch.basis_pnl_offset_bps[b + 7],
+                ];
+                let fo = [
+                    batch.funding_event_offset_bps[b], batch.funding_event_offset_bps[b + 1], batch.funding_event_offset_bps[b + 2], batch.funding_event_offset_bps[b + 3],
+                    batch.funding_event_offset_bps[b + 4], batch.funding_event_offset_bps[b + 5], batch.funding_event_offset_bps[b + 6], batch.funding_event_offset_bps[b + 7],
+                ];
+                let sfo = [
+                    batch.signal_fund_offset_bps[b], batch.signal_fund_offset_bps[b + 1], batch.signal_fund_offset_bps[b + 2], batch.signal_fund_offset_bps[b + 3],
+                    batch.signal_fund_offset_bps[b + 4], batch.signal_fund_offset_bps[b + 5], batch.signal_fund_offset_bps[b + 6], batch.signal_fund_offset_bps[b + 7],
+                ];
+                let sp = [
+                    batch.price_spike_mult_bps[b], batch.price_spike_mult_bps[b + 1], batch.price_spike_mult_bps[b + 2], batch.price_spike_mult_bps[b + 3],
+                    batch.price_spike_mult_bps[b + 4], batch.price_spike_mult_bps[b + 5], batch.price_spike_mult_bps[b + 6], batch.price_spike_mult_bps[b + 7],
+                ];
+                let (turn_arr, dual_arr, fee_arr, safe_arr) = step_arb_simd_8lane(
                     cfg, &mut eq, &mut w, &edge, &zsig, &smk, &stk, &pmk, &ptk, &urg, &bo, &fo, &sfo, &sp,
                 );
                 let mut lane = 0;
-                while lane < 4 {
+                while lane < 8 {
                     let eq_n = eq[lane];
                     let w_n = w[lane];
                     hash ^= eq_n
@@ -395,7 +495,7 @@ fn measure_variant(
             }
         }
         let dt_ns = t0.elapsed().as_nanos() as f64;
-        chunk_ns_per_tick.push(dt_ns / ((len * 4) as f64));
+        chunk_ns_per_tick.push(dt_ns / ((len * 8) as f64));
         offset = end;
     }
     let total_ns = t_all.elapsed().as_nanos() as u64;
@@ -404,40 +504,43 @@ fn measure_variant(
     let p50 = chunk_ns_per_tick[n / 2];
     let p99 = chunk_ns_per_tick[(n * 99) / 100];
     let p999 = chunk_ns_per_tick[(n * 999) / 1000];
-    let total_ticks = (total_steps * 4) as f64;
+    let total_ticks = (total_steps8 * 8) as f64;
     let m_tps = total_ticks / ((total_ns as f64) / 1_000.0);
     (hash, total_ns, m_tps, p50, p99, p999)
 }
 
 #[unconfined]
 fn run_benchmark(ticks: usize) {
-    let n_ticks = (ticks / 4) * 4;
-    let n_steps = n_ticks / 4;
-    let chunk_steps = if n_steps >= 250 { 250 } else { n_steps };
+    let n_ticks = (ticks / 8) * 8;
+    let n_steps8 = n_ticks / 8;
+    let chunk_steps8 = if n_steps8 >= 125 { 125 } else { n_steps8 };
     let cfg = default_arb_cfg();
     let batch = generate_bench_batch(n_ticks);
 
     // Warmup
-    let mut weq = [EQ_SCALE; 4];
-    let mut ww = [0u64; 4];
-    let _ = run_arb_simd_4asset(&cfg, &mut weq, &mut ww, &batch, if n_steps > 1000 { 1000 } else { n_steps });
+    let mut weq = [EQ_SCALE; 8];
+    let mut ww = [0u64; 8];
+    let _ = run_arb_simd_8asset(&cfg, &mut weq, &mut ww, &batch, if n_steps8 > 500 { 500 } else { n_steps8 });
 
-    let (h0, ns0, mtps0, p50_0, p99_0, p999_0) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 0);
-    let (h1, ns1, mtps1, p50_1, p99_1, p999_1) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 1);
-    let (h2, ns2, mtps2, p50_2, p99_2, p999_2) = measure_variant(&cfg, &batch, n_steps, chunk_steps, 2);
+    let (h0, ns0, mtps0, p50_0, p99_0, p999_0) = measure_variant(&cfg, &batch, n_steps8, chunk_steps8, 0);
+    let (h1, ns1, mtps1, p50_1, p99_1, p999_1) = measure_variant(&cfg, &batch, n_steps8, chunk_steps8, 1);
+    let (h2, ns2, mtps2, p50_2, p99_2, p999_2) = measure_variant(&cfg, &batch, n_steps8, chunk_steps8, 2);
+    let (h3, ns3, mtps3, p50_3, p99_3, p999_3) = measure_variant(&cfg, &batch, n_steps8, chunk_steps8, 3);
 
     let avx2_enabled = cfg!(all(target_arch = "x86_64", target_feature = "avx2"));
     assert_eq!(h0, h1, "Benchmark checksum mismatch Plain vs Fast SoA");
     assert_eq!(h0, h2, "Benchmark checksum mismatch Plain vs 4-Lane AVX2");
+    assert_eq!(h0, h3, "Benchmark checksum mismatch Plain vs 8-Lane Dual-YMM AVX2");
 
     println!(
-        "{{\"ticks\":{},\"avx2_enabled\":{},\"checksum\":\"{:016x}\",\"variants\":[{{\"id\":\"rattle_plain\",\"label\":\"Rattle Variant 0 (Plain Spec-Twin .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_fast_soa\",\"label\":\"Rattle Variant 1 (Branchless SoA .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_simd_avx2\",\"label\":\"Rattle Variant 2 (4-Lane AVX2 SIMD .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}}]}}",
+        "{{\"ticks\":{},\"avx2_enabled\":{},\"checksum\":\"{:016x}\",\"variants\":[{{\"id\":\"rattle_plain\",\"label\":\"Rattle Variant 0 (Plain Spec-Twin .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_fast_soa\",\"label\":\"Rattle Variant 1 (Branchless SoA .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_simd_avx2\",\"label\":\"Rattle Variant 2 (4-Lane AVX2 SIMD .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}},{{\"id\":\"rattle_simd_8lane_avx2\",\"label\":\"Rattle Variant 3 (8-Lane Dual-YMM AVX2 .rt)\",\"total_ns\":{},\"m_ticks_per_sec\":{:.3},\"mean_ns_per_tick\":{:.2},\"p50_ns\":{:.2},\"p99_ns\":{:.2},\"p999_ns\":{:.2},\"checksum\":\"{:016x}\"}}]}}",
         n_ticks,
         avx2_enabled,
         h0,
         ns0, mtps0, (ns0 as f64) / (n_ticks as f64), p50_0, p99_0, p999_0, h0,
         ns1, mtps1, (ns1 as f64) / (n_ticks as f64), p50_1, p99_1, p999_1, h1,
         ns2, mtps2, (ns2 as f64) / (n_ticks as f64), p50_2, p99_2, p999_2, h2,
+        ns3, mtps3, (ns3 as f64) / (n_ticks as f64), p50_3, p99_3, p999_3, h3,
     );
 }
 
@@ -535,7 +638,31 @@ fn print_parity_vectors() {
             out.equity_after, out.weight_after_bps, out.turnover, out.dual_exec_cost_bps, out.fee_units, out.margin_safe
         );
     }
-    println!("]}}");
+    print!("],");
+    let v_glft_net_maker = glft_net_maker_friction_bps(2, 3, 2, 2);
+    let v_bellman_exit = if bellman_should_exit(1, 2, 9998, 9965, 1) { 1u64 } else { 0u64 };
+    let v_bellman_target = bellman_next_target_bps(0, 3000, 3000, 28, 21, 2, 10004, 10001, 9965, 0);
+    let v_uni_adj_eq = uni_adj_equity_after_spike(1_000_000, 900_000, 20_000, 8_000);
+    let v_rot_replace = if rotation_should_replace(12, 31, 6, 6, 4) { 1u64 } else { 0u64 };
+    let v_knapsack_sum = alloc_knapsack_sum(9000, 3000, &[4000, 3500, 2500, 3000]);
+    let v_hawkes_decay = hawkes_decay_bps(200, 400);
+    let v_hawkes_imb = hawkes_imbalance_centered(4500, 1500, 1000);
+    let v_gtx_bid_ok = if gtx_bid_admitted(3027, 3028) { 1u64 } else { 0u64 };
+    let v_fifo_touch_blocked = fifo_queue_step(125_000, 500_000, 400_000, 0).0;
+    let v_fifo_touch_partial = fifo_queue_step(125_000, 500_000, 580_000, 0).0;
+    let v_hf_req_disloc = hf_req_disloc_bps(20, 15, 35);
+    print!("\"v_glft_net_maker\":{},", v_glft_net_maker);
+    print!("\"v_bellman_exit\":{},", v_bellman_exit);
+    print!("\"v_bellman_target\":{},", v_bellman_target);
+    print!("\"v_uni_adj_eq\":{},", v_uni_adj_eq);
+    print!("\"v_rot_replace\":{},", v_rot_replace);
+    print!("\"v_knapsack_sum\":{},", v_knapsack_sum);
+    print!("\"v_hawkes_decay\":{},", v_hawkes_decay);
+    print!("\"v_hawkes_imb\":{},", v_hawkes_imb);
+    print!("\"v_gtx_bid_ok\":{},", v_gtx_bid_ok);
+    print!("\"v_fifo_touch_blocked\":{},", v_fifo_touch_blocked);
+    print!("\"v_fifo_touch_partial\":{},", v_fifo_touch_partial);
+    println!("\"v_hf_req_disloc\":{}}}", v_hf_req_disloc);
 }
 
 #[unconfined]
@@ -651,4 +778,76 @@ fn run_arb_batch_csv() {
             out.equity_after, out.weight_after_bps, out.turnover, out.dual_exec_cost_bps, out.fee_units, out.margin_safe
         );
     }
+}
+
+#[unconfined]
+fn run_hf_tick_sim_cli(tick_bin: &str, cfg_csv: &str) {
+    // cfg_csv: 13 comma-separated ints matching HfTickCfg fields
+    let c: Vec<i64> = cfg_csv.trim().split(',').filter_map(|s| s.trim().parse::<i64>().ok()).collect();
+    if c.len() < 13 {
+        eprintln!("expected 13 --hf-cfg fields, got {}", c.len());
+        std::process::exit(2);
+    }
+    let cfg = HfTickCfg {
+        max_hedged_mlots: c[0] as u64,
+        anchor_mlots: c[1] as u64,
+        lot_mlots: c[2] as u64,
+        q_ahead_mlots: c[3] as u64,
+        quote_latency_ms: c[4] as u64,
+        hedge_latency_ms: c[5] as u64,
+        dual_fee_tenth_bps: c[6],
+        min_edge_tenth_bps: c[7] as u64,
+        lat_guard_tenth_bps: c[8] as u64,
+        inv_skew_tenth_bps: c[9] as u64,
+        hawkes_tau_ms: c[10] as u64,
+        hawkes_tox_thresh_bps: c[11] as u64,
+        snapshot_interval_ms: c[12] as u64,
+    };
+    let raw: Vec<u8> = if !tick_bin.is_empty() {
+        std::fs::read(tick_bin).unwrap_or_else(|e| {
+            eprintln!("failed to read tick_bin {}: {}", tick_bin, e);
+            std::process::exit(2);
+        })
+    } else {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        io::stdin().read_to_end(&mut buf).unwrap_or(0);
+        buf
+    };
+    let n = raw.len() / 32;
+    let mut ts_ms: Vec<i64> = Vec::with_capacity(n);
+    let mut px_ticks: Vec<u64> = Vec::with_capacity(n);
+    let mut qty_mlots: Vec<u64> = Vec::with_capacity(n);
+    let mut flags: Vec<u64> = Vec::with_capacity(n);
+    let mut i: usize = 0;
+    while i < n {
+        let off = i * 32;
+        let b0 = [raw[off], raw[off+1], raw[off+2], raw[off+3], raw[off+4], raw[off+5], raw[off+6], raw[off+7]];
+        let b1 = [raw[off+8], raw[off+9], raw[off+10], raw[off+11], raw[off+12], raw[off+13], raw[off+14], raw[off+15]];
+        let b2 = [raw[off+16], raw[off+17], raw[off+18], raw[off+19], raw[off+20], raw[off+21], raw[off+22], raw[off+23]];
+        let b3 = [raw[off+24], raw[off+25], raw[off+26], raw[off+27], raw[off+28], raw[off+29], raw[off+30], raw[off+31]];
+        ts_ms.push(i64::from_le_bytes(b0));
+        px_ticks.push(u64::from_le_bytes(b1));
+        qty_mlots.push(u64::from_le_bytes(b2));
+        flags.push(u64::from_le_bytes(b3));
+        i += 1;
+    }
+    let res = run_hf_tick_engine(&cfg, &ts_ms, &px_ticks, &qty_mlots, &flags);
+    let m_tps = if res.elapsed_ns > 0 { (res.total_ticks as f64) / ((res.elapsed_ns as f64) / 1000.0) } else { 0.0 };
+    print!(
+        "{{\"total_ticks\":{},\"legs_completed\":{},\"gtx_rejects\":{},\"hawkes_cancels\":{},\"net_pnl_t_ml\":{},\"init_cap_t_ml\":{},\"final_ret_ppm\":{},\"max_dd_ppm\":{},\"mean_gross_edge_tenth_bps\":{},\"trace_checksum\":\"{:016x}\",\"elapsed_ns\":{},\"m_ticks_per_sec\":{:.3},\"eq_5m_ppm\":[",
+        res.total_ticks, res.legs_completed, res.gtx_rejects, res.hawkes_cancels,
+        res.net_pnl_t_ml, res.init_cap_t_ml, res.final_ret_ppm, res.max_dd_ppm,
+        res.mean_gross_edge_tenth_bps, res.trace_checksum, res.elapsed_ns, m_tps,
+    );
+    for (idx, v) in res.eq_5m_ppm.iter().enumerate() {
+        if idx > 0 { print!(","); }
+        print!("{}", v);
+    }
+    print!("],\"spot_5m_ticks\":[");
+    for (idx, v) in res.spot_5m_ticks.iter().enumerate() {
+        if idx > 0 { print!(","); }
+        print!("{}", v);
+    }
+    println!("]}}");
 }

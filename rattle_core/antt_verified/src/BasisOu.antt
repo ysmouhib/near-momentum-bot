@@ -46,6 +46,27 @@ ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_fund unwind_floor =
     (cond (ou_should_enter edge entry_t fund min_fund) max_w cw)
 
 -- ============================================================================
+-- v3 Bellman Sunk-Cost Impulse-Control Continuation & Pre-Settlement Lock
+-- ============================================================================
+
+-- Decoupled sunk-cost Bellman exit gate:
+--   Exits unconditionally when funding turns hostile (`fund <= unwind_floor`),
+--   OR when outside the pre-settlement protection window (`lock == 0`) AND
+--   forward continuation edge falls to/below `exit_floor_bps` (decoupled from entry_z!).
+abbrev pub bellman_should_exit : ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+bellman_should_exit expected_edge_bps exit_floor_bps fund_offset unwind_fund_floor pre_settle_lock =
+  leb fund_offset unwind_fund_floor || (leb pre_settle_lock 0 && leb expected_edge_bps exit_floor_bps)
+
+-- Bellman impulse-control target weight in bps with pre-settlement protection.
+abbrev pub bellman_next_target_bps : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+bellman_next_target_bps cur_w target_w max_w edge entry_t exit_floor fund min_fund unwind_floor lock =
+  let cw = min_n cur_w max_w in
+  let tw = min_n target_w max_w in
+  cond (bellman_should_exit edge exit_floor fund unwind_floor lock)
+    0
+    (cond (ou_should_enter edge entry_t fund min_fund) tw cw)
+
+-- ============================================================================
 -- Machine-Checked OU Double-Stopping Theorems (Zero Holes, Zero Axioms)
 -- ============================================================================
 
@@ -89,3 +110,28 @@ pub ou_exit_forces_flat : (cur_w max_w edge entry_t exit_t fund min_f unw_f : �
   ou_should_exit edge exit_t fund unw_f ≡ true →
   ou_next_target_bps cur_w max_w edge entry_t exit_t fund min_f unw_f ≡ 0
 ou_exit_forces_flat cur_w max_w edge entry_t exit_t fund min_f unw_f hx = grind hx
+
+-- Theorem 7: Hostile Negative Funding ALWAYS Overrides Pre-Settlement Protection Lock.
+pub bellman_hostile_funding_overrides_settle_lock : (edge exit_f fund unw_f lock : ℕ) →
+  fund ≤ unw_f →
+  bellman_should_exit edge exit_f fund unw_f lock ≡ true
+bellman_hostile_funding_overrides_settle_lock edge exit_f fund unw_f lock h = grind h
+
+-- Theorem 8: Pre-Settlement Lock Prevents Premature Non-Hostile Exit Right Before 8h Settlement.
+pub bellman_settle_lock_protects_calm_exit : (edge exit_f fund unw_f lock : ℕ) →
+  unw_f < fund → 0 < lock →
+  bellman_should_exit edge exit_f fund unw_f lock ≡ false
+bellman_settle_lock_protects_calm_exit edge exit_f fund unw_f lock hf hl = grind (hf, hl)
+
+-- Theorem 9: Bellman Sunk-Cost Mutual Exclusion (Entry and Exit Never Fire Simultaneously).
+pub bellman_no_simultaneous_enter_and_exit : (edge entry_t exit_f fund min_f unw_f lock : ℕ) →
+  exit_f < entry_t → unw_f < min_f →
+  ou_should_enter edge entry_t fund min_f ≡ true →
+  bellman_should_exit edge exit_f fund unw_f lock ≡ false
+bellman_no_simultaneous_enter_and_exit edge entry_t exit_f fund min_f unw_f lock hx hf he =
+  grind (hx, hf, he)
+
+-- Theorem 10: Bellman Impulse Target Always Respects Per-Asset Hard Weight Cap.
+pub bellman_target_bounded_by_max : (cur_w target_w max_w edge entry_t exit_f fund min_f unw_f lock : ℕ) →
+  bellman_next_target_bps cur_w target_w max_w edge entry_t exit_f fund min_f unw_f lock ≤ max_w
+bellman_target_bounded_by_max cur_w target_w max_w edge entry_t exit_f fund min_f unw_f lock = grind

@@ -17,21 +17,31 @@ import yaml
 @dataclass
 class BasisArbParams:
     ou_window_bars: int = 168
-    funding_ema_events: int = 9
+    fast_basis_halflife_hours: float = 3.0
+    funding_ema_events: int = 6
+    funding_slow_events: int = 27
+    hazard_window_events: int = 45
     max_horizon_hours: float = 48.0
     entry_z: float = 0.65
     hysteresis_bps: int = 22
-    safety_margin_bps: int = 4
-    min_funding_bps: float = 0.0
-    hostile_funding_bps: float = -1.0
+    exit_carry_floor_bps: int = 2
+    rot_margin_bps: int = 4
+    safety_margin_bps: int = 3
+    min_funding_bps: float = 0.10
+    hostile_funding_bps: float = -0.35
     per_asset_cap_bps: int = 4500
     total_gross_cap_bps: int = 9000
+    portfolio_per_asset_cap_bps: int = 3000
+    portfolio_total_budget_bps: int = 9000
+    margin_mode: str = "unified_pm"
+    spot_collateral_ratio_bps: int = 8000
+    exec_assumption: str = "dual_maker"
     trade_rate_bps: int = 10_000
     band_bps: int = 0
     max_passive_urgency_bps: int = 6500
     perp_collateral_share: float = 0.50
     mmr_bps: int = 500
-    max_spike_mult_bps: int = 18_000
+    max_spike_mult_bps: int = 19_000
 
 
 @dataclass
@@ -145,7 +155,10 @@ class DataParams:
 @dataclass
 class SystemConfig:
     symbol: str = "NEARUSDT"
-    context_symbols: tuple[str, ...] = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    context_symbols: tuple[str, ...] = (
+        "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
+        "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT",
+    )
     interval: str = "1h"
     bar_minutes: int = 60
     paper_trading: bool = True

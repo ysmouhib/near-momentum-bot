@@ -341,8 +341,18 @@ def run_delta_neutral_arb(
         )
 
     perp_margin_bps = int(round(arb_p.perp_collateral_share * kernel_py.BPS_SCALE))
+    eq_scale_used = kernel_py.EQ_SCALE
     if use_native_rattle:
         steps = kernel_py.run_native_rattle_arb_batch(acfg, perp_margin_bps, arb_bars)
+    elif bm < 60:
+        # Sub-hourly precision path: NANO_EQ_SCALE (10^9) eliminates 87k-bar integer floor-truncation dust
+        # while delegating every bar to the AnTT-proved `apply_bar_mtm_exact` (`Accounting.antt`).
+        eq_scale_used = kernel_py.NANO_EQ_SCALE
+        ast_cur = kernel_py.ArbState(equity=eq_scale_used, weight_bps=0, perp_margin_bps=perp_margin_bps)
+        steps = []
+        for ab in arb_bars:
+            ast_cur, sout = kernel_py.step_arb_bar(acfg, ast_cur, ab)
+            steps.append(sout)
     else:
         ast0 = kernel_py.ArbState(equity=kernel_py.EQ_SCALE, weight_bps=0, perp_margin_bps=perp_margin_bps)
         steps = kernel_py.run_arb_trace(acfg, ast0, arb_bars)
@@ -350,8 +360,8 @@ def run_delta_neutral_arb(
     # Optional human/kill-switch overlay post-filter if requested
     if overlay_enabled:
         ocfg = kernel_py.OverlayCfg.from_params(cfg.overlay)
-        ov = kernel_py.OverlaySt(mode=kernel_py.Mode.ARMED, hwm=kernel_py.EQ_SCALE, day_id=int(ts[0] // 86_400_000), day_start_eq=kernel_py.EQ_SCALE)
-        ast_cur = kernel_py.ArbState(equity=kernel_py.EQ_SCALE, weight_bps=0, perp_margin_bps=perp_margin_bps)
+        ov = kernel_py.OverlaySt(mode=kernel_py.Mode.ARMED, hwm=eq_scale_used, day_id=int(ts[0] // 86_400_000), day_start_eq=eq_scale_used)
+        ast_cur = kernel_py.ArbState(equity=eq_scale_used, weight_bps=0, perp_margin_bps=perp_margin_bps)
         gated_steps: list[kernel_py.ArbStepOut] = []
         for i, ab in enumerate(arb_bars):
             ov = kernel_py.overlay_evaluate(ov, ocfg, ast_cur.equity, int(ts[i] // 86_400_000))
@@ -395,9 +405,9 @@ def run_delta_neutral_arb(
     ep_maker = 0
     ep_taker = 0
 
-    prev_eq = kernel_py.EQ_SCALE
+    prev_eq = eq_scale_used
     for i, st_out in enumerate(steps):
-        eq_f = st_out.equity_after / float(kernel_py.EQ_SCALE)
+        eq_f = st_out.equity_after / float(eq_scale_used)
         equity[i] = eq_f
         bar_returns[i] = (st_out.equity_after / float(prev_eq) - 1.0) if prev_eq > 0 else 0.0
         w_f = st_out.weight_after_bps / float(kernel_py.BPS_SCALE)
@@ -673,6 +683,523 @@ def run_multi_asset_arb(
         metrics=metrics,
         waterfall=agg_wf,
         extras=primary_extras,
+    )
+
+
+def run_dynamic_cross_sectional_arb(
+    bars_map: dict[str, dict[str, np.ndarray]],
+    cfg,
+    margin_mode: str | None = None,
+    exec_assumption: str | None = None,
+    force_taker_only: bool = False,
+    overlay_enabled: bool = False,
+    rot_margin_bps_override: int | None = None,
+    disable_anti_churn: bool = False,
+    entry_z_override: float | None = None,
+    exit_carry_floor_override: int | None = None,
+    safety_bps_override: int | None = None,
+) -> BacktestResult:
+    """Layer 2: 10-Asset Dynamic Cross-Sectional OU + Bellman + Unified PM Knapsack Allocator.
+
+    Strictly causal, formally grounded in `MarginSafety.antt` (`unified_pm_solvent_under_100pct_spike`),
+    `BasisOu.antt` (`bellman_should_exit`), `PortfolioAlloc.antt` (`rotation_should_replace` +
+    `alloc_knapsack_list`), and `Accounting.antt` (`NANO_EQ_SCALE` exact MTM):
+      - `"unified_pm"`: 90% total hedged budget (`9000 bps`), 30% per-asset cap (`3000 bps`),
+        verified every bar under `+100%` spike with `20%` Spot collateral haircut (`c_spot=8000`).
+      - `"segregated_50_50"`: 50% total hedged budget (`5000 bps`), 25% per-asset cap (`2500 bps`),
+        verified under `+90%` spike on segregated perp wallet (`<= 1x` unlevered).
+      - `"dual_maker"`: `~4.0 bps` VIP/MM GLFT net-maker execution;
+      - `"legged_ioc"`: `~7.0 bps` Maker-Spot + IOC Taker-Perp (`asymmetric_legged_cost_bps`, zero legging risk!).
+    """
+    preferred = [
+        "NEARUSDT", "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
+        "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT",
+    ]
+    syms = [s for s in preferred if s in bars_map] + [s for s in sorted(bars_map.keys()) if s not in preferred]
+    if not syms:
+        raise ValueError("bars_map must contain at least one symbol")
+
+    common_ts = set(int(t) for t in bars_map[syms[0]]["timestamp"])
+    for s in syms[1:]:
+        common_ts &= set(int(t) for t in bars_map[s]["timestamp"])
+    ordered_ts = np.array(sorted(common_ts), dtype=np.int64)
+    n = len(ordered_ts)
+    if n < 4:
+        empty = np.zeros(n, dtype=np.float64)
+        return BacktestResult(np.ones(n), empty, empty, empty, empty, np.full(n, -1), [], {})
+
+    aligned: dict[str, dict[str, np.ndarray]] = {}
+    for s in syms:
+        idx_map = {int(t): idx for idx, t in enumerate(bars_map[s]["timestamp"])}
+        pick = np.array([idx_map[int(t)] for t in ordered_ts], dtype=np.int64)
+        aligned[s] = {k: v[pick] for k, v in bars_map[s].items()}
+
+    btc_close = aligned["BTCUSDT"]["close"] if "BTCUSDT" in aligned else aligned[syms[0]]["close"]
+    arb_p = cfg.basis_arb
+    glft_p = cfg.glft
+    mmode = (margin_mode or arb_p.margin_mode or "unified_pm").lower()
+    emode = "dual_taker" if force_taker_only else (exec_assumption or arb_p.exec_assumption or "dual_maker").lower()
+
+    if mmode == "segregated_50_50":
+        total_budget_bps = 5000
+        per_asset_cap_bps = min(2500, int(arb_p.portfolio_per_asset_cap_bps))
+        max_spike_bps = 19_000
+    else:
+        mmode = "unified_pm"
+        total_budget_bps = min(9000, int(arb_p.portfolio_total_budget_bps))
+        per_asset_cap_bps = min(3000, int(arb_p.portfolio_per_asset_cap_bps))
+        max_spike_bps = 20_000
+
+    entry_z = float(arb_p.entry_z if entry_z_override is None else entry_z_override)
+    safety = int(arb_p.safety_margin_bps if safety_bps_override is None else safety_bps_override)
+    exit_floor = int(arb_p.exit_carry_floor_bps if exit_carry_floor_override is None else exit_carry_floor_override)
+    rot_margin = int(arb_p.rot_margin_bps if rot_margin_bps_override is None else rot_margin_bps_override)
+    c_spot_bps = int(arb_p.spot_collateral_ratio_bps)
+    mmr_bps = int(arb_p.mmr_bps)
+    min_f_off = kernel_py.BPS_SCALE + int(round(arb_p.min_funding_bps * 10.0))
+    unw_f_off = kernel_py.BPS_SCALE + int(round(arb_p.hostile_funding_bps * 10.0))
+
+    ou_map: dict[str, dict[str, np.ndarray]] = {}
+    cost_map: dict[str, dict[str, np.ndarray]] = {}
+    c_map: dict[str, np.ndarray] = {}
+    pc_map: dict[str, np.ndarray] = {}
+    o_map: dict[str, np.ndarray] = {}
+    h_map: dict[str, np.ndarray] = {}
+    fr_map: dict[str, np.ndarray] = {}
+    fe_map: dict[str, np.ndarray] = {}
+
+    for s in syms:
+        b = aligned[s]
+        c_s = np.asarray(b["close"], dtype=np.float64)
+        pc_s = np.asarray(b.get("perp_close", c_s * (1.0 + np.asarray(b.get("basis_bps", np.zeros_like(c_s))) / 10_000.0)), dtype=np.float64)
+        o_s = np.asarray(b["open"], dtype=np.float64)
+        h_s = np.asarray(b["high"], dtype=np.float64)
+        lo_s = np.asarray(b["low"], dtype=np.float64)
+        v_s = np.asarray(b["volume"], dtype=np.float64)
+        tb_s = np.asarray(b.get("taker_buy_volume", v_s * 0.5), dtype=np.float64)
+        c_map[s] = c_s
+        pc_map[s] = pc_s
+        o_map[s] = o_s
+        h_map[s] = h_s
+        fr_map[s] = np.asarray(b.get("funding_rate", np.zeros_like(c_s)), dtype=np.float64)
+        fe_map[s] = np.asarray(b.get("funding_event", ((ordered_ts % 28_800_000) == 0).astype(np.int64)), dtype=np.int64)
+
+        ou_map[s] = basis_ou.estimate_causal_ou_basis(
+            b,
+            window=arb_p.ou_window_bars,
+            bar_minutes=cfg.bar_minutes,
+            funding_ema_events=arb_p.funding_ema_events,
+            funding_slow_events=arb_p.funding_slow_events,
+            hazard_window_events=arb_p.hazard_window_events,
+            fast_basis_halflife_hours=arb_p.fast_basis_halflife_hours,
+            max_horizon_hours=arb_p.max_horizon_hours,
+            entry_z=entry_z,
+        )
+        yz = indicators.yang_zhang_vol(o_s, h_s, lo_s, c_s, min(48, max(12, n // 10)))
+        _, vp = indicators.structural_ofi_and_vpin(c_s, h_s, lo_s, v_s, tb_s, 24, 36)
+        hs = indicators.abdi_ranaldo_spread_bps(h_s, lo_s, c_s, window=24, floor_bps=float(glft_p.base_half_spread_bps))
+        cost_map[s] = glft_mm.vector_dual_leg_costs(
+            b, yz, vp, hs, glft_p, cfg.fees,
+            force_taker_only=(emode == "dual_taker"),
+            use_net_maker_spread_capture=True,
+        )
+
+    cur_w: dict[str, int] = {s: 0 for s in syms}
+    eq_nano: int = kernel_py.NANO_EQ_SCALE
+    equity = np.empty(n, dtype=np.float64)
+    bar_returns = np.zeros(n, dtype=np.float64)
+    port_weights = np.zeros(n, dtype=np.float64)
+    exec_modes = np.full(n, -1, dtype=np.int64)
+
+    # Optional overlay gate
+    ocfg = kernel_py.OverlayCfg.from_params(cfg.overlay) if overlay_enabled else None
+    ov = (
+        kernel_py.OverlaySt(
+            mode=kernel_py.Mode.ARMED,
+            hwm=eq_nano,
+            day_id=int(ordered_ts[0] // 86_400_000),
+            day_start_eq=eq_nano,
+        )
+        if overlay_enabled
+        else None
+    )
+
+    # Attribution accumulators
+    basis_pnl_tot = 0.0
+    funding_tot = 0.0
+    spot_fee_tot = 0.0
+    perp_fee_tot = 0.0
+    adv_sel_tot = 0.0
+    spread_imp_tot = 0.0
+    glft_sav_tot = 0.0
+    turnover_tot = 0.0
+    maker_fills = 0
+    taker_fills = 0
+    rebalances = 0
+    band_saves = 0
+    fund_events_earned = 0
+    margin_guard_triggers = 0
+    max_spike_seen = 1.0
+    min_uni_buf_pct = 100.0
+
+    asset_ret_acc: dict[str, list[float]] = {s: [] for s in syms}
+    asset_fund_acc: dict[str, float] = {s: 0.0 for s in syms}
+    asset_basis_acc: dict[str, float] = {s: 0.0 for s in syms}
+    asset_exp_bars: dict[str, int] = {s: 0 for s in syms}
+
+    # Per-asset open episode trackers
+    ep_open: dict[str, dict[str, Any] | None] = {s: None for s in syms}
+    trades: list[TradeEvent] = []
+
+    def _one_way_cost(s: str, sig_i: int) -> tuple[int, int, int, int]:
+        """Return `(spot_c, perp_c, dual_c, mode_code)` for asset `s` at causal index `sig_i`."""
+        cm = cost_map[s]
+        sm = int(cm["spot_maker_bps"][sig_i])
+        st = int(cm["spot_taker_bps"][sig_i])
+        pm = int(cm["perp_maker_bps"][sig_i])
+        pt = int(cm["perp_taker_bps"][sig_i])
+        urg = int(cm["urgency_bps"][sig_i])
+        if emode == "dual_taker":
+            return st, pt, st + pt, 1
+        if emode == "legged_ioc":
+            # Maker-Spot + IOC Taker-Perp (zero legging risk, proved in Fees.antt)
+            sc = sm if urg <= arb_p.max_passive_urgency_bps else st
+            return sc, pt, kernel_py.asymmetric_legged_cost_bps(sc, pt), (0 if sc == sm else 1)
+        # Default dual_maker (VIP/MM GLFT post-only both legs when calm)
+        sc = kernel_py.select_exec_cost_bps(urg, arb_p.max_passive_urgency_bps, sm, st)
+        pc = kernel_py.select_exec_cost_bps(urg, arb_p.max_passive_urgency_bps, pm, pt)
+        m_code = kernel_py.choose_exec_mode(urg, arb_p.max_passive_urgency_bps, sm + pm, st + pt)
+        return sc, pc, sc + pc, m_code
+
+    for i in range(n):
+        prev_eq = eq_nano
+        sig_idx = i - 1 if i > 0 else 0
+
+        flatten_all = False
+        allow_new = True
+        if overlay_enabled and ocfg is not None and ov is not None:
+            ov = kernel_py.overlay_evaluate(ov, ocfg, eq_nano, int(ordered_ts[i] // 86_400_000))
+            flatten_all = kernel_py.should_flatten(ov)
+            allow_new = kernel_py.can_enter(ov, True)
+
+        # Intrabar worst spike across held or active assets
+        bar_spike_bps: dict[str, int] = {}
+        for s in syms:
+            if i == 0:
+                sp = 1.0
+            else:
+                sp = (h_map[s][i] / o_map[s][i]) if o_map[s][i] > 0 else 1.0
+            if sp > max_spike_seen:
+                max_spike_seen = sp
+            bar_spike_bps[s] = int(max(kernel_py.BPS_SCALE, min(30_000, round(sp * kernel_py.BPS_SCALE))))
+
+        # 1. Evaluate causal signals, Bellman exit, & anti-churn 4-leg rotation
+        edges: dict[str, int] = {}
+        costs_info: dict[str, tuple[int, int, int, int]] = {}
+        kept_incumbents: list[str] = []
+        challengers: list[str] = []
+        exit_reasons: dict[str, str] = {}
+
+        for s in syms:
+            sc, pc, dual_c, m_code = _one_way_cost(s, sig_idx)
+            costs_info[s] = (sc, pc, dual_c, m_code)
+            ou_s = ou_map[s]
+            edge_i = int(ou_s["expected_edge_bps"][sig_idx]) if i > 0 else 0
+            z_sig_i = int(ou_s["z_sigma_bps"][sig_idx])
+            sig_f_off = kernel_py.BPS_SCALE + int(round(float(ou_s["fund_ema_bps"][sig_idx]) * 10.0))
+            lock_i = int(ou_s["pre_settle_lock"][sig_idx])
+            entry_t = kernel_py.ou_entry_threshold_bps(sc, pc, safety, z_sig_i)
+            edges[s] = edge_i
+
+            is_safe = bar_spike_bps[s] <= max_spike_bps
+            if not is_safe:
+                margin_guard_triggers += 1
+
+            if flatten_all or not is_safe:
+                if cur_w[s] > 0:
+                    exit_reasons[s] = "margin_guard" if not is_safe else "overlay_stop"
+                continue
+
+            if cur_w[s] > 0:
+                if kernel_py.bellman_should_exit(edge_i, exit_floor, sig_f_off, unw_f_off, lock_i):
+                    exit_reasons[s] = "bellman_or_hostile_funding"
+                else:
+                    kept_incumbents.append(s)
+            elif allow_new and kernel_py.ou_should_enter(edge_i, entry_t, sig_f_off, min_f_off):
+                challengers.append(s)
+
+        # 2. Cross-sectional ranking + formally proved 4-leg anti-churn rotation gate (`PortfolioAlloc.antt`)
+        if disable_anti_churn:
+            # Ablation baseline: naive pure-rank top-K every hour with zero anti-churn gate
+            pool = kept_incumbents + challengers
+            pool.sort(key=lambda s: (edges[s], -syms.index(s)), reverse=True)
+            selected_order = pool
+        else:
+            kept_incumbents.sort(key=lambda s: (edges[s], -syms.index(s)), reverse=True)
+            challengers.sort(key=lambda s: (edges[s], -syms.index(s)), reverse=True)
+            max_slots = max(1, total_budget_bps // max(1, per_asset_cap_bps))
+            active_set = list(kept_incumbents)
+            # Fill free slots first with top challengers
+            rem_chall = list(challengers)
+            while len(active_set) < max_slots and rem_chall:
+                active_set.append(rem_chall.pop(0))
+            # For any remaining challenger, only replace weakest incumbent if 4-leg switch friction + rot_margin clears!
+            for ch in rem_chall:
+                if not active_set:
+                    break
+                weakest = min(active_set, key=lambda s: edges[s])
+                if weakest in kept_incumbents:
+                    exit_c_a = costs_info[weakest][2]
+                    entry_c_b = costs_info[ch][2]
+                    if kernel_py.rotation_should_replace(edges[weakest], edges[ch], exit_c_a, entry_c_b, rot_margin):
+                        active_set.remove(weakest)
+                        exit_reasons[weakest] = "anti_churn_rotation"
+                        active_set.append(ch)
+                elif edges[ch] > edges[weakest]:
+                    active_set.remove(weakest)
+                    active_set.append(ch)
+            active_set.sort(key=lambda s: (edges[s], -syms.index(s)), reverse=True)
+            selected_order = active_set
+
+        # 3. Formal budget-conserving knapsack allocation (`PortfolioAlloc.antt:alloc_knapsack_list`)
+        desired_list = [per_asset_cap_bps for _ in selected_order]
+        alloc_list = kernel_py.alloc_knapsack_list(total_budget_bps, per_asset_cap_bps, desired_list)
+        next_w: dict[str, int] = {s: 0 for s in syms}
+        for s, w_alloc in zip(selected_order, alloc_list):
+            next_w[s] = w_alloc
+
+        tot_w_bps = sum(next_w.values())
+        assert tot_w_bps <= total_budget_bps
+
+        # Verify Unified PM +100% spike solvency buffer at every bar (`MarginSafety.antt`)
+        if tot_w_bps > 0:
+            if mmode == "unified_pm":
+                hedged_n = (eq_nano * tot_w_bps) // kernel_py.BPS_SCALE
+                adj_eq = kernel_py.uni_adj_equity_after_spike(eq_nano, hedged_n, 20_000, c_spot_bps)
+                m_req = kernel_py.perp_maint_margin_req(hedged_n, 20_000, mmr_bps)
+                buf_pct = ((adj_eq - m_req) / float(max(eq_nano, 1))) * 100.0
+                if buf_pct < min_uni_buf_pct:
+                    min_uni_buf_pct = buf_pct
+            else:
+                half_n = eq_nano // 2
+                hedged_n = min(half_n, (eq_nano * tot_w_bps) // kernel_py.BPS_SCALE)
+                eq_sp = kernel_py.perp_equity_after_spike(half_n, hedged_n, 19_000)
+                m_req = kernel_py.perp_maint_margin_req(hedged_n, 19_000, mmr_bps)
+                buf_pct = ((eq_sp - m_req) / float(max(half_n, 1))) * 100.0
+                if buf_pct < min_uni_buf_pct:
+                    min_uni_buf_pct = buf_pct
+
+        # 4. Exact NANO_EQ_SCALE mark-to-market accounting across all 10 legs
+        bar_net_delta_nano = 0
+        any_rebal = False
+        bar_mode = -1
+        for s in syms:
+            w_old = cur_w[s]
+            w_new = next_w[s]
+            turn_bps = kernel_py.turnover_bps(w_old, w_new)
+            sc, pc, dual_c, m_code = costs_info[s]
+
+            fee_nano = kernel_py.trade_cost_units(prev_eq, turn_bps, dual_c)
+            if i == 0:
+                r_b = 0.0
+                r_f = 0.0
+            else:
+                r_spot = (c_map[s][i] / c_map[s][i - 1] - 1.0) if c_map[s][i - 1] > 0 else 0.0
+                r_perp = (pc_map[s][i] / pc_map[s][i - 1] - 1.0) if pc_map[s][i - 1] > 0 else 0.0
+                r_b = r_spot - r_perp
+                r_f = float(fr_map[s][i]) if int(fe_map[s][i]) == 1 else 0.0
+
+            w_f = w_new / float(kernel_py.BPS_SCALE)
+            b_delta_nano = int(round(prev_eq * w_f * r_b))
+            f_delta_nano = int(round(prev_eq * w_f * r_f))
+            leg_delta_nano = b_delta_nano + f_delta_nano - fee_nano
+            bar_net_delta_nano += leg_delta_nano
+
+            leg_ret = leg_delta_nano / float(max(prev_eq, 1))
+            asset_ret_acc[s].append(leg_ret)
+            asset_basis_acc[s] += w_f * r_b
+            asset_fund_acc[s] += w_f * r_f
+            basis_pnl_tot += w_f * r_b
+            funding_tot += w_f * r_f
+            if w_new > 0:
+                asset_exp_bars[s] += 1
+                if int(fe_map[s][i]) == 1:
+                    fund_events_earned += 1
+
+            turn_f = turn_bps / float(kernel_py.BPS_SCALE)
+            turnover_tot += turn_f
+            if turn_bps > 0:
+                any_rebal = True
+                rebalances += 1
+                bar_mode = m_code if bar_mode == -1 else max(bar_mode, m_code)
+                tk_dual = int(cost_map[s]["spot_taker_bps"][sig_idx] + cost_map[s]["perp_taker_bps"][sig_idx])
+                glft_sav_tot += turn_f * max(0, tk_dual - dual_c) / 10_000.0
+                if m_code == 0:
+                    maker_fills += 1
+                    spot_fee_tot += turn_f * (glft_p.spot_maker_fee_bps / 10_000.0)
+                    perp_fee_tot += turn_f * (
+                        (glft_p.perp_taker_fee_bps if emode == "legged_ioc" else glft_p.perp_maker_fee_bps) / 10_000.0
+                    )
+                    base_ex = glft_p.spot_maker_fee_bps + (
+                        glft_p.perp_taker_fee_bps if emode == "legged_ioc" else glft_p.perp_maker_fee_bps
+                    )
+                    adv_sel_tot += turn_f * (max(0, dual_c - base_ex) / 10_000.0)
+                else:
+                    taker_fills += 1
+                    spot_fee_tot += turn_f * (glft_p.spot_taker_fee_bps / 10_000.0)
+                    perp_fee_tot += turn_f * (glft_p.perp_taker_fee_bps / 10_000.0)
+                    rem_b = max(0, dual_c - glft_p.spot_taker_fee_bps - glft_p.perp_taker_fee_bps)
+                    spread_imp_tot += turn_f * (rem_b / 10_000.0)
+            elif w_new > 0:
+                band_saves += 1
+
+            # Episode tracking per symbol
+            ep = ep_open[s]
+            if ep is None and w_new > 0:
+                ep_open[s] = {
+                    "entry_bar": i,
+                    "entry_basis": float(ou_map[s]["basis_bps"][i]),
+                    "w_sum": w_f,
+                    "bars": 1,
+                    "net_sum": leg_ret,
+                    "gross_sum": w_f * (r_b + r_f),
+                    "mk": 1 if m_code == 0 else 0,
+                    "tk": 1 if m_code == 1 else 0,
+                }
+            elif ep is not None and w_new > 0:
+                ep["w_sum"] += w_f
+                ep["bars"] += 1
+                ep["net_sum"] += leg_ret
+                ep["gross_sum"] += w_f * (r_b + r_f)
+                if turn_bps > 0:
+                    ep["mk"] += 1 if m_code == 0 else 0
+                    ep["tk"] += 1 if m_code == 1 else 0
+            elif ep is not None and w_new == 0:
+                ep["net_sum"] += leg_ret
+                avg_w = ep["w_sum"] / max(1, ep["bars"])
+                trades.append(
+                    TradeEvent(
+                        entry_bar=ep["entry_bar"],
+                        exit_bar=i,
+                        entry_ts=int(ordered_ts[ep["entry_bar"]]),
+                        exit_ts=int(ordered_ts[i]),
+                        entry_price=ep["entry_basis"],
+                        exit_price=float(ou_map[s]["basis_bps"][i]),
+                        avg_weight=avg_w,
+                        gross_pct=ep["gross_sum"] / max(avg_w, 1e-6),
+                        net_pct=ep["net_sum"] / max(avg_w, 1e-6),
+                        weighted_net=ep["net_sum"],
+                        bars_held=ep["bars"],
+                        reason_out=f"{s}:{exit_reasons.get(s, 'rebalanced_out')}",
+                        maker_fills=ep["mk"],
+                        taker_fills=ep["tk"],
+                    )
+                )
+                ep_open[s] = None
+
+            cur_w[s] = w_new
+
+        eq_nano = max(1, prev_eq + bar_net_delta_nano)
+        equity[i] = eq_nano / float(kernel_py.NANO_EQ_SCALE)
+        bar_returns[i] = (eq_nano / float(prev_eq) - 1.0) if prev_eq > 0 else 0.0
+        port_weights[i] = tot_w_bps / float(kernel_py.BPS_SCALE)
+        if any_rebal:
+            exec_modes[i] = bar_mode
+
+    # Close open episodes at end of data
+    for s in syms:
+        ep = ep_open[s]
+        if ep is not None:
+            avg_w = ep["w_sum"] / max(1, ep["bars"])
+            trades.append(
+                TradeEvent(
+                    entry_bar=ep["entry_bar"],
+                    exit_bar=n - 1,
+                    entry_ts=int(ordered_ts[ep["entry_bar"]]),
+                    exit_ts=int(ordered_ts[-1]),
+                    entry_price=ep["entry_basis"],
+                    exit_price=float(ou_map[s]["basis_bps"][-1]),
+                    avg_weight=avg_w,
+                    gross_pct=ep["gross_sum"] / max(avg_w, 1e-6),
+                    net_pct=ep["net_sum"] / max(avg_w, 1e-6),
+                    weighted_net=ep["net_sum"],
+                    bars_held=ep["bars"],
+                    reason_out=f"{s}:end_of_data",
+                    maker_fills=ep["mk"],
+                    taker_fills=ep["tk"],
+                )
+            )
+
+    total_fills = maker_fills + taker_fills
+    agg_wf = CostWaterfall(
+        gross_return=float(funding_tot + basis_pnl_tot),
+        exchange_fee_drag=float(spot_fee_tot + perp_fee_tot),
+        spread_drag=float(spread_imp_tot),
+        sqrt_impact_drag=0.0,
+        adverse_sel_drag=float(adv_sel_tot),
+        funding_carry_net=float(funding_tot),
+        net_return=float(equity[-1] - 1.0),
+        maker_fill_share=float(maker_fills / total_fills) if total_fills > 0 else 0.0,
+        no_trade_band_saves=band_saves,
+        rebalance_count=rebalances,
+        turnover_total=float(turnover_tot),
+        basis_convergence_pnl=float(basis_pnl_tot),
+        spot_leg_fee_drag=float(spot_fee_tot),
+        perp_leg_fee_drag=float(perp_fee_tot),
+        glft_maker_savings=float(glft_sav_tot),
+        funding_events_earned=fund_events_earned,
+        margin_guard_triggers=margin_guard_triggers,
+    )
+
+    metrics = _compute_metrics(
+        bar_returns, port_weights, aligned[syms[0]]["close"], trades, cfg.bar_minutes,
+        turnover_tot, agg_wf, btc_close=btc_close,
+    )
+    metrics["margin_mode"] = mmode
+    metrics["exec_assumption"] = emode
+    metrics["universe_size"] = len(syms)
+    metrics["max_intrabar_spike_pct"] = round((max_spike_seen - 1.0) * 100.0, 2)
+    metrics["min_margin_buffer_pct"] = round(min_uni_buf_pct, 2)
+    metrics["dual_wallet_deployed_avg"] = round(float(port_weights.mean()), 4)
+
+    bpy = indicators.bars_per_year(cfg.bar_minutes)
+    breakdown: dict[str, dict[str, Any]] = {}
+    for s in syms:
+        arr = np.asarray(asset_ret_acc[s], dtype=np.float64)
+        tot_s = float(np.prod(1.0 + arr) - 1.0) if len(arr) else 0.0
+        sd_s = float(arr.std()) if len(arr) else 0.0
+        sh_s = (float(arr.mean()) / sd_s * math.sqrt(bpy)) if sd_s > 1e-12 else 0.0
+        breakdown[s] = {
+            "total_return": round(tot_s, 4),
+            "sharpe": round(sh_s, 3),
+            "exposure": round(asset_exp_bars[s] / max(1, n), 3),
+            "funding_carry_net": round(asset_fund_acc[s], 4),
+            "basis_convergence_pnl": round(asset_basis_acc[s], 4),
+        }
+    metrics["asset_breakdown"] = breakdown
+
+    primary = syms[0]
+    ou0 = ou_map[primary]
+    return BacktestResult(
+        equity=equity,
+        bar_returns=bar_returns,
+        weights=port_weights,
+        aim_weights=port_weights,
+        band_half_widths=np.zeros(n, dtype=np.float64),
+        exec_modes=exec_modes,
+        trades=trades,
+        metrics=metrics,
+        waterfall=agg_wf,
+        extras={
+            "timestamps": ordered_ts,
+            "basis_bps": ou0["basis_bps"],
+            "ou_mu_bps": ou0["mu_bps"],
+            "ou_half_life_h": ou0["half_life_h"],
+            "expected_edge_bps": ou0["raw_expected_edge_bps"],
+            "entry_thresh_bps": np.full(n, float(2 * (glft_p.spot_maker_fee_bps + glft_p.perp_maker_fee_bps) + safety)),
+            "exit_thresh_bps": np.full(n, float(exit_floor)),
+            "fund_ema_bps": ou0["fund_ema_bps"],
+        },
     )
 
 

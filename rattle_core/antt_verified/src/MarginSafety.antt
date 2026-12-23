@@ -32,6 +32,17 @@ abbrev pub perp_maint_margin_req : ℕ → ℕ → ℕ → ℕ
 perp_maint_margin_req short_notional price_mult_bps mmr_bps =
   (short_notional * price_mult_bps * mmr_bps) / 100000000
 
+-- Unified Portfolio Margin (uniMMR) collateral haircut loss under price multiplier pm:
+-- With cash (E - W) at 100% credit, Spot inventory W at c_spot_bps credit, and Short Perp -W:
+--   AdjEq(pm) = (E - W) + W * m * c_spot + W - W * m = E - W * m * (1 - c_spot)
+abbrev pub uni_haircut_loss : ℕ → ℕ → ℕ → ℕ
+uni_haircut_loss hedged_notional pm c_spot_bps =
+  (hedged_notional * pm * (BPS_SCALE - c_spot_bps)) / 100000000
+
+abbrev pub uni_adj_equity_after_spike : ℕ → ℕ → ℕ → ℕ → ℕ
+uni_adj_equity_after_spike equity hedged_notional pm c_spot_bps =
+  equity - uni_haircut_loss hedged_notional pm c_spot_bps
+
 -- ============================================================================
 -- Verified Delta-Neutral OU Basis + GLFT + Margin Guard Single-Bar Step
 -- ============================================================================
@@ -178,3 +189,57 @@ arb_trace_causal_prefix _ _ [] _ = refl
 arb_trace_causal_prefix cfg st (x ∷ xs) ys =
   let r = step_arb_bar cfg st x in
   ap (λ tail. r.1 ∷ tail) (arb_trace_causal_prefix cfg r.0 xs ys)
+
+-- Theorem 7: Unified Portfolio Margin (uniMMR) +100% Instant Price-Doubling Solvency Proof.
+-- Under <= 90% cash-funded Spot + Short-Perp deployment (zero Spot borrowing!),
+-- conservative >= 80% Spot collateral credit (20% stress haircut), and <= 5% MMR,
+-- even an instantaneous +100% price doubling (pm <= 20000) NEVER triggers liquidation!
+pub unified_pm_solvent_under_100pct_spike : (equity hedged_notional pm c_spot mmr : ℕ) →
+  hedged_notional * 10 ≤ equity * 9 →
+  8000 ≤ c_spot → c_spot ≤ BPS_SCALE →
+  BPS_SCALE ≤ pm → pm ≤ 20000 →
+  mmr ≤ 500 →
+  perp_maint_margin_req hedged_notional pm mmr ≤
+    uni_adj_equity_after_spike equity hedged_notional pm c_spot
+unified_pm_solvent_under_100pct_spike equity hedged_notional pm c_spot mmr hlev hclo hchi hplo hphi hmmr =
+  let hloss : (hedged_notional * pm * (BPS_SCALE - c_spot)) / 100000000 ≤
+              (hedged_notional * 20000 * 2000) / 100000000 =
+    grind (hclo, hchi, hphi) in
+  let hreq : (hedged_notional * pm * mmr) / 100000000 ≤
+             (hedged_notional * 20000 * 500) / 100000000 =
+    grind (hphi, hmmr) in
+  let hcmp : (hedged_notional * 20000 * 500) / 100000000 +
+             (hedged_notional * 20000 * 2000) / 100000000 ≤ equity =
+    grind hlev in
+  omega (hloss, hreq, hcmp)
+
+-- Theorem 8: Unified Portfolio Margin Strict Positive Surplus Buffer Under +100% Spike.
+pub unified_pm_strict_surplus_under_100pct_spike : (equity hedged_notional pm c_spot mmr : ℕ) →
+  1000 ≤ equity →
+  hedged_notional * 10 ≤ equity * 9 →
+  8000 ≤ c_spot → c_spot ≤ BPS_SCALE →
+  BPS_SCALE ≤ pm → pm ≤ 20000 →
+  mmr ≤ 500 →
+  perp_maint_margin_req hedged_notional pm mmr <
+    uni_adj_equity_after_spike equity hedged_notional pm c_spot
+unified_pm_strict_surplus_under_100pct_spike equity hedged_notional pm c_spot mmr hmin hlev hclo hchi hplo hphi hmmr =
+  let hloss : (hedged_notional * pm * (BPS_SCALE - c_spot)) / 100000000 ≤
+              (hedged_notional * 20000 * 2000) / 100000000 =
+    grind (hclo, hchi, hphi) in
+  let hreq : (hedged_notional * pm * mmr) / 100000000 ≤
+             (hedged_notional * 20000 * 500) / 100000000 =
+    grind (hphi, hmmr) in
+  let hcmp : (hedged_notional * 20000 * 500) / 100000000 +
+             (hedged_notional * 20000 * 2000) / 100000000 + 1 ≤ equity =
+    grind (hmin, hlev) in
+  omega (hloss, hreq, hcmp)
+
+-- Theorem 9: Higher Exchange Collateral Ratio Monotonically Improves Unified Adjusted Equity.
+pub higher_collateral_ratio_improves_uni_equity : (equity w pm c1 c2 : ℕ) →
+  c1 ≤ c2 → c2 ≤ BPS_SCALE →
+  uni_adj_equity_after_spike equity w pm c1 ≤ uni_adj_equity_after_spike equity w pm c2
+higher_collateral_ratio_improves_uni_equity equity w pm c1 c2 h12 hhi =
+  let hsub : BPS_SCALE - c2 ≤ BPS_SCALE - c1 = omega (h12, hhi) in
+  let hdiv : (w * pm * (BPS_SCALE - c2)) / 100000000 ≤ (w * pm * (BPS_SCALE - c1)) / 100000000 =
+    grind hsub in
+  omega hdiv

@@ -27,8 +27,8 @@ jobs:
       - name: Install Python dependencies
         run: pip install -e ".[dev]"
 
-      - name: Build, Test & Disassemble 3-Variant AVX2 Rattle (.rt) Kernel
+      - name: Build, Test & Disassemble 4-Variant AVX2 Rattle (.rt) + Millisecond HF Kernel
         run: python tools/rattle_transpile.py --build --test --disasm
 
-      - name: Run Full Pytest Suite (6-Engine Parity, Causality, GLFT, Margin, CPCV & Linear Bug Gate)
+      - name: Run Full 48-Test Pytest Suite (6-Engine Parity, HF Tick Sim, Unified PM, CPCV & Linear Bug Gate)
         run: pytest -v

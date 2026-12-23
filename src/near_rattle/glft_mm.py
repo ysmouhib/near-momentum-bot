@@ -159,6 +159,7 @@ def vector_dual_leg_costs(
     glft_p,
     fee_p,
     force_taker_only: bool = False,
+    use_net_maker_spread_capture: bool = False,
 ) -> dict[str, np.ndarray]:
     """Compute causal Spot + Perp maker and taker friction arrays (in integer bps) for backtests.
 
@@ -179,6 +180,7 @@ def vector_dual_leg_costs(
     spot_tk = np.empty(n, dtype=np.int64)
     perp_mk = np.empty(n, dtype=np.int64)
     perp_tk = np.empty(n, dtype=np.int64)
+    asym_leg = np.empty(n, dtype=np.int64)
     urgency = np.empty(n, dtype=np.int64)
 
     order_usd = max(1000.0, float(fee_p.account_notional_usd) * 0.25)
@@ -207,9 +209,17 @@ def vector_dual_leg_costs(
 
         adv_sel = kernel_py.adverse_selection_bps(fee_p.adverse_sel_coeff_bps, vp_bps)
         # Maker post-only earns half-spread capture offset by adverse selection & miss penalty;
-        # net effective maker cost is floored at exchange maker fee!
-        sm = kernel_py.maker_expected_friction_bps(glft_p.spot_maker_fee_bps, adv_sel // 2, glft_p.miss_penalty_bps)
-        pm = kernel_py.maker_expected_friction_bps(glft_p.perp_maker_fee_bps, adv_sel // 3, max(1, glft_p.miss_penalty_bps // 2))
+        # net effective maker cost is strictly floored at exchange maker fee (Fees.antt proved!).
+        if use_net_maker_spread_capture:
+            sm = kernel_py.glft_net_maker_friction_bps(
+                glft_p.spot_maker_fee_bps, adv_sel // 2, glft_p.miss_penalty_bps, hs_i
+            )
+            pm = kernel_py.glft_net_maker_friction_bps(
+                glft_p.perp_maker_fee_bps, adv_sel // 3, max(1, glft_p.miss_penalty_bps // 2), max(1, hs_i - 1)
+            )
+        else:
+            sm = kernel_py.maker_expected_friction_bps(glft_p.spot_maker_fee_bps, adv_sel // 2, glft_p.miss_penalty_bps)
+            pm = kernel_py.maker_expected_friction_bps(glft_p.perp_maker_fee_bps, adv_sel // 3, max(1, glft_p.miss_penalty_bps // 2))
         st = kernel_py.taker_friction_bps(glft_p.spot_taker_fee_bps, hs_i, imp_spot)
         pt = kernel_py.taker_friction_bps(glft_p.perp_taker_fee_bps, max(1, hs_i - 1), imp_perp)
 
@@ -217,6 +227,7 @@ def vector_dual_leg_costs(
         spot_tk[i] = st
         perp_mk[i] = pm
         perp_tk[i] = pt
+        asym_leg[i] = kernel_py.asymmetric_legged_cost_bps(sm, pt)
 
         if force_taker_only:
             urgency[i] = kernel_py.BPS_SCALE
@@ -233,5 +244,6 @@ def vector_dual_leg_costs(
         "spot_taker_bps": spot_tk,
         "perp_maker_bps": perp_mk,
         "perp_taker_bps": perp_tk,
+        "asymmetric_legged_bps": asym_leg,
         "urgency_bps": urgency,
     }

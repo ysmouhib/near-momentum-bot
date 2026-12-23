@@ -42,6 +42,18 @@ PARITY_VECTORS = [
     "v_margin_eq_80pct_spike",
     "v_margin_req_80pct_spike",
     "v_arb_trace_out",
+    "v_glft_net_maker",
+    "v_bellman_exit",
+    "v_bellman_target",
+    "v_uni_adj_eq",
+    "v_rot_replace",
+    "v_knapsack_sum",
+    "v_hawkes_decay",
+    "v_hawkes_imb",
+    "v_gtx_bid_ok",
+    "v_fifo_touch_blocked",
+    "v_fifo_touch_partial",
+    "v_hf_req_disloc",
 ]
 
 FLAGSHIP_SHOW_THEOREMS = [
@@ -49,7 +61,11 @@ FLAGSHIP_SHOW_THEOREMS = [
     "near_rattle_specs.DeltaNeutral.price_shock_invariance",
     "near_rattle_specs.BasisOu.ou_entry_clears_dual_roundtrip_friction",
     "near_rattle_specs.GlftQuotes.glft_quotes_never_cross",
-    "near_rattle_specs.MarginSafety.short_perp_solvent_under_90pct_spike",
+    "near_rattle_specs.MarginSafety.unified_pm_solvent_under_100pct_spike",
+    "near_rattle_specs.PortfolioAlloc.knapsack_total_budget_bounded",
+    "near_rattle_specs.HfHawkes.hawkes_decay_monotone_dt",
+    "near_rattle_specs.HfQueue.fifo_at_touch_zero_before_queue_depletes",
+    "near_rattle_specs.HfDislocation.hf_disloc_clears_fee_plus_latency",
 ]
 
 
@@ -139,6 +155,9 @@ def list_theorems() -> list[dict[str, str]]:
         "batch_spot_lots",
         "batch_perp_lots",
         "batch_fee_units",
+        "alloc_knapsack_list",
+        "sum_weights",
+        "all_le_cap",
     }
     theorems: list[dict[str, str]] = []
     for path in sorted((ANTT_SRC_DIR / "src").glob("*.antt")):

@@ -117,8 +117,8 @@ def test_adversarial_planted_bugs_all_rejected():
 
     if run_antt.has_antt_toolchain():
         rep = plant_bugs.run_planted_bug_suite()
-        assert rep["total_bugs"] == 6
-        assert rep["rejected_count"] == 6
+        assert rep["total_bugs"] == 10
+        assert rep["rejected_count"] == 10
         assert rep["all_rejected"] is True
     else:
         # On lightweight CI without compiled AnTT, STILL live-verify BUG_6 linear HedgeTicket rejection via rustc
@@ -127,4 +127,4 @@ def test_adversarial_planted_bugs_all_rejected():
         bench_json = ROOT / "reports" / "rattle_bench_latest.json"
         assert bench_json.exists()
         saved = json.loads(bench_json.read_text(encoding="utf-8"))["planted_bugs"]
-        assert saved["rejected_count"] == 6 and saved["all_rejected"] is True
+        assert saved["rejected_count"] == 10 and saved["all_rejected"] is True

@@ -1,0 +1,144 @@
+{
+  "symbol": "NEARUSDT",
+  "dates": [
+    "2026-11-15",
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+    "2026-11-21"
+  ],
+  "tick_size": 0.001,
+  "total_ticks": 1807091,
+  "spot_ticks": 838137,
+  "perp_ticks": 968954,
+  "first_ts_ms": 1794700800008,
+  "last_ts_ms": 1795305599621,
+  "monotonic_ts": true,
+  "all_sha256_verified": true,
+  "days": [
+    {
+      "date": "2026-11-15",
+      "spot_ticks": 105537,
+      "perp_ticks": 144295,
+      "merged_ticks": 249832,
+      "mean_price": 3.121499
+    },
+    {
+      "date": "2026-11-16",
+      "spot_ticks": 86580,
+      "perp_ticks": 118483,
+      "merged_ticks": 205063,
+      "mean_price": 3.16836
+    },
+    {
+      "date": "2026-11-17",
+      "spot_ticks": 140022,
+      "perp_ticks": 129549,
+      "merged_ticks": 269571,
+      "mean_price": 3.226582
+    },
+    {
+      "date": "2026-11-18",
+      "spot_ticks": 96218,
+      "perp_ticks": 116429,
+      "merged_ticks": 212647,
+      "mean_price": 3.314888
+    },
+    {
+      "date": "2026-11-19",
+      "spot_ticks": 109377,
+      "perp_ticks": 128416,
+      "merged_ticks": 237793,
+      "mean_price": 3.319947
+    },
+    {
+      "date": "2026-11-20",
+      "spot_ticks": 134954,
+      "perp_ticks": 162347,
+      "merged_ticks": 297301,
+      "mean_price": 2.945629
+    },
+    {
+      "date": "2026-11-21",
+      "spot_ticks": 165449,
+      "perp_ticks": 169435,
+      "merged_ticks": 334884,
+      "mean_price": 2.761837
+    }
+  ],
+  "files": [
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "10693e2db6ffa7677cae0511089ccfe7bb4cd7d52a85740dbc94fbc8e6dc737b",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "7f7fb8682c59adf489e3f2aafbe7daacb9b8035cf847a7a605d268554ad8930c",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-16.zip",
+      "sha256": "260bf6017385543c48f11ccc599acabdf787f62f279b3b584408f80aecd90268",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-16.zip",
+      "sha256": "f380fc3c145da99a7ae9af505b7cc729866bb10ae3c311095e34c1537317a7b9",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-17.zip",
+      "sha256": "4a9d4f0c75671a10dc8f94281b779867e157c8a2eeccb50549fc73e9f4b5e2c6",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-17.zip",
+      "sha256": "8899956525c8603e1ee22819f2baeb2b0a51ad13492e95c1dabd40bec2cbfd91",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-18.zip",
+      "sha256": "c40534b53e71e7542103083e34a2fc793e89c57f38f1b2da8cf18f689af771c1",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-18.zip",
+      "sha256": "557674fd63c267123fc6454f4c9e1ff5132189f4b5b8297ff79660aa6c4b5db2",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-19.zip",
+      "sha256": "c34582d026caaedcae43e3ec54ffcb82fc691d468730412b60b2c5ef72c8c2f9",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-19.zip",
+      "sha256": "1cb1192330805504091ade9c35ff755a8fbaac45ee5f05585b8ea4a55cfec2b6",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "ef0957da3f5426834ab0d8d4fc3c84f14e0d97683c4001387c6809f9862ebc7c",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "3955d50f24b7687cd1908d94383c15500e0f03a6d0855d30ec03e7a731b8b24b",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_NEARUSDT-aggTrades-2026-11-21.zip",
+      "sha256": "9aac429b8c6f66862ceef8421f1f33e2236e04da89259f42a7c0422d1e87636c",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_NEARUSDT-aggTrades-2026-11-21.zip",
+      "sha256": "e54e329a570c0afaa5f8a87d7c4ec450fec4a4b909e330d10d3a6df753a82183",
+      "sha256_verified": true
+    }
+  ],
+  "generated_utc": "2026-12-23T00:19:02.784079+00:00"
+}

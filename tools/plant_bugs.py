@@ -77,6 +77,42 @@ BUG_SPECS = [
         "old": "",
         "new": "",
     },
+    {
+        "id": "BUG_7_UNIFIED_MARGIN_OVERLEVERED",
+        "kind": "antt",
+        "file": "src/MarginSafety.antt",
+        "theorem_broken": "unified_pm_solvent_under_100pct_spike",
+        "description": "Allow 5x over-levered Unified PM notional (`hedged_notional <= equity * 5`) while claiming +100% spike solvency under 20% Spot haircut",
+        "old": "  hedged_notional * 10 ≤ equity * 9 →\n  8000 ≤ c_spot → c_spot ≤ BPS_SCALE →",
+        "new": "  hedged_notional ≤ equity * 5 →\n  8000 ≤ c_spot → c_spot ≤ BPS_SCALE →",
+    },
+    {
+        "id": "BUG_8_CHURN_ROTATION_NO_FRICTION",
+        "kind": "antt",
+        "file": "src/PortfolioAlloc.antt",
+        "theorem_broken": "rotation_clears_4leg_switch_friction",
+        "description": "Rotate cross-sectional incumbent A -> challenger B ignoring 4-leg exit+entry switch friction",
+        "old": "rotation_should_replace incumbent_edge challenger_edge exit_cost_a entry_cost_b rot_margin_bps =\n  leb (incumbent_edge + exit_cost_a + entry_cost_b + rot_margin_bps) challenger_edge",
+        "new": "rotation_should_replace incumbent_edge challenger_edge exit_cost_a entry_cost_b rot_margin_bps =\n  leb incumbent_edge challenger_edge",
+    },
+    {
+        "id": "BUG_9_FIFO_QUEUE_JUMP_AT_TOUCH",
+        "kind": "antt",
+        "file": "src/HfQueue.antt",
+        "theorem_broken": "fifo_at_touch_zero_before_queue_depletes",
+        "description": "Allow optimistic touch-fill ignoring resting FIFO queue ahead (`q_ahead`), fabricating phantom HFT maker fills",
+        "old": "    (min_n order_lots (trade_lots - q_ahead), q_ahead - trade_lots)",
+        "new": "    (min_n order_lots trade_lots, q_ahead - trade_lots)",
+    },
+    {
+        "id": "BUG_10_EXPLODING_HAWKES_KERNEL",
+        "kind": "antt",
+        "file": "src/HfHawkes.antt",
+        "theorem_broken": "hawkes_decay_bounded_unit",
+        "description": "Mutate Taylor-Padé Hawkes decay numerator to `2 * BPS_SCALE * num`, causing non-contractive exploding toxicity intensity",
+        "old": "  cond (leb denom 0) BPS_SCALE ((BPS_SCALE * num) / denom)",
+        "new": "  cond (leb denom 0) BPS_SCALE ((2 * BPS_SCALE * num) / denom)",
+    },
 ]
 
 
@@ -84,7 +120,7 @@ def run_linear_ticket_bug_check() -> dict[str, object]:
     """Compile-fail check for BUG_6_DROPPED_LINEAR_HEDGE_TICKET (works on native Linux & WSL2)."""
     from rattle_transpile import assemble_rs_source
 
-    bug = BUG_SPECS[-1]
+    bug = next(b for b in BUG_SPECS if b["kind"] == "rattle_linear")
     t0 = time.perf_counter()
     rs_base = assemble_rs_source()
     mutated_rs = rs_base + (

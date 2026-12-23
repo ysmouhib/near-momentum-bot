@@ -272,6 +272,22 @@ pub fn maker_expected_friction_bps(maker_fee: u64, adv_sel: u64, miss_penalty: u
 }
 
 #[total]
+pub fn glft_net_maker_friction_bps(maker_fee: u64, adv_sel: u64, miss_pen: u64, spread_cap: u64) -> u64
+    requires { maker_fee ≤ 10_000 × adv_sel ≤ 10_000 × miss_pen ≤ 10_000 × spread_cap ≤ 10_000 }
+    ensures { result ≡ specs.glft_net_maker_friction_bps maker_fee adv_sel miss_pen spread_cap }
+{
+    maker_fee + (adv_sel + miss_pen).saturating_sub(spread_cap)
+}
+
+#[total]
+pub fn asymmetric_legged_cost_bps(spot_maker: u64, perp_taker: u64) -> u64
+    requires { spot_maker ≤ 10_000 × perp_taker ≤ 10_000 }
+    ensures { result ≡ specs.asymmetric_legged_cost_bps spot_maker perp_taker }
+{
+    spot_maker + perp_taker
+}
+
+#[total]
 pub fn choose_exec_mode(urgency: u64, max_passive: u64, maker_bps: u64, taker_bps: u64) -> u64
     ensures { result ≡ specs.choose_exec_mode urgency max_passive maker_bps taker_bps }
 {
@@ -789,4 +805,229 @@ pub fn step_arb_bar(cfg: ArbCfg, st: ArbState, bar: ArbBar) -> (ArbState, ArbSte
         margin_safe: if is_safe { 1 } else { 0 },
     };
     (st_next, out)
+}
+
+// ============================================================================
+// v3 Bellman Continuation, Unified Portfolio Margin (uniMMR) & Knapsack Alloc
+// ============================================================================
+
+pub const NANO_EQ_SCALE: u64 = 1_000_000_000;
+
+#[total]
+pub fn bellman_should_exit(
+    expected_edge_bps: u64,
+    exit_floor_bps: u64,
+    fund_offset: u64,
+    unwind_fund_floor: u64,
+    pre_settle_lock: u64,
+) -> bool
+    ensures { result ≡ specs.bellman_should_exit expected_edge_bps exit_floor_bps fund_offset unwind_fund_floor pre_settle_lock }
+{
+    fund_offset <= unwind_fund_floor || (pre_settle_lock == 0 && expected_edge_bps <= exit_floor_bps)
+}
+
+#[total]
+pub fn bellman_next_target_bps(
+    cur_w: u64,
+    target_w: u64,
+    max_w: u64,
+    expected_edge_bps: u64,
+    entry_t: u64,
+    exit_floor: u64,
+    fund_offset: u64,
+    min_fund_offset: u64,
+    unwind_fund_floor: u64,
+    pre_settle_lock: u64,
+) -> u64
+    ensures { result ≡ specs.bellman_next_target_bps cur_w target_w max_w expected_edge_bps entry_t exit_floor fund_offset min_fund_offset unwind_fund_floor pre_settle_lock }
+{
+    let cw = min_u64(cur_w, max_w);
+    let tw = min_u64(target_w, max_w);
+    if bellman_should_exit(expected_edge_bps, exit_floor, fund_offset, unwind_fund_floor, pre_settle_lock) {
+        0
+    } else if ou_should_enter(expected_edge_bps, entry_t, fund_offset, min_fund_offset) {
+        tw
+    } else {
+        cw
+    }
+}
+
+#[total]
+pub fn uni_haircut_loss(hedged_notional: u64, price_mult_bps: u64, c_spot_bps: u64) -> u64
+    ensures { result ≡ specs.uni_haircut_loss hedged_notional price_mult_bps c_spot_bps }
+{
+    let hc = BPS_SCALE.saturating_sub(c_spot_bps);
+    (((hedged_notional as u128) * (price_mult_bps as u128) * (hc as u128)) / (BPS_SQ as u128)) as u64
+}
+
+#[total]
+pub fn uni_adj_equity_after_spike(equity: u64, hedged_notional: u64, price_mult_bps: u64, c_spot_bps: u64) -> u64
+    ensures { result ≡ specs.uni_adj_equity_after_spike equity hedged_notional price_mult_bps c_spot_bps }
+{
+    equity.saturating_sub(uni_haircut_loss(hedged_notional, price_mult_bps, c_spot_bps))
+}
+
+#[total]
+pub fn apply_bar_mtm_exact(
+    eq_nano: u64,
+    w_next: u64,
+    turn: u64,
+    exec_cost_bps: u64,
+    ret_offset: u64,
+    fund_offset: u64,
+) -> u64
+    ensures { result ≡ specs.apply_bar_mtm_exact eq_nano w_next turn exec_cost_bps ret_offset fund_offset }
+{
+    apply_bar_mtm(eq_nano, w_next, turn, exec_cost_bps, ret_offset, fund_offset)
+}
+
+#[total]
+pub fn rotation_should_replace(
+    incumbent_edge: u64,
+    challenger_edge: u64,
+    exit_cost_a: u64,
+    entry_cost_b: u64,
+    rot_margin_bps: u64,
+) -> bool
+    ensures { result ≡ specs.rotation_should_replace incumbent_edge challenger_edge exit_cost_a entry_cost_b rot_margin_bps }
+{
+    incumbent_edge + exit_cost_a + entry_cost_b + rot_margin_bps <= challenger_edge
+}
+
+#[total]
+pub fn alloc_cap_step(rem_budget: u64, desired_w: u64, per_asset_cap: u64) -> (u64, u64)
+    ensures { result ≡ specs.alloc_cap_step rem_budget desired_w per_asset_cap }
+{
+    let w = min_u64(rem_budget, min_u64(desired_w, per_asset_cap));
+    (w, rem_budget - w)
+}
+
+#[total]
+pub fn alloc_knapsack_sum(rem_budget: u64, per_asset_cap: u64, desired: &[u64]) -> u64 {
+    let mut rem = rem_budget;
+    let mut tot: u64 = 0;
+    let mut i: usize = 0;
+    while i < desired.len() {
+        let (w, next_rem) = alloc_cap_step(rem, desired[i], per_asset_cap);
+        tot += w;
+        rem = next_rem;
+        i += 1;
+    }
+    tot
+}
+
+// ============================================================================
+// v3 High-Frequency Hawkes, FIFO Queue, GTX Post-Only & Dislocation Kernels
+// ============================================================================
+
+#[total]
+pub fn hawkes_decay_bps(dt_ms: u64, tau_ms: u64) -> u64
+    ensures { result ≡ specs.hawkes_decay_bps dt_ms tau_ms }
+{
+    let t128 = tau_ms as u128;
+    let d128 = dt_ms as u128;
+    let num = 2u128 * t128 * t128;
+    let denom = num + 2u128 * t128 * d128 + d128 * d128;
+    if denom == 0 {
+        BPS_SCALE
+    } else {
+        (((BPS_SCALE as u128) * num) / denom) as u64
+    }
+}
+
+#[total]
+pub fn hawkes_step_intensity(prev_lam: u64, dt_ms: u64, tau_ms: u64, jump_imp: u64) -> u64
+    ensures { result ≡ specs.hawkes_step_intensity prev_lam dt_ms tau_ms jump_imp }
+{
+    let dec = hawkes_decay_bps(dt_ms, tau_ms);
+    ((((prev_lam as u128) * (dec as u128)) / (BPS_SCALE as u128)) as u64) + jump_imp
+}
+
+#[total]
+pub fn hawkes_imbalance_centered(buy_lam: u64, sell_lam: u64, eps: u64) -> u64
+    ensures { result ≡ specs.hawkes_imbalance_centered buy_lam sell_lam eps }
+{
+    let tot = (buy_lam as u128) + (sell_lam as u128) + (eps as u128);
+    if tot == 0 {
+        BPS_SCALE
+    } else {
+        let up = (((buy_lam as u128) * (BPS_SCALE as u128)) / tot) as u64;
+        let dn = (((sell_lam as u128) * (BPS_SCALE as u128)) / tot) as u64;
+        (BPS_SCALE + up).saturating_sub(dn)
+    }
+}
+
+#[total]
+pub fn hawkes_toxic_cancel_ask(imb_centered: u64, tox_thresh_bps: u64) -> bool
+    ensures { result ≡ specs.hawkes_toxic_cancel_ask imb_centered tox_thresh_bps }
+{
+    BPS_SCALE + tox_thresh_bps <= imb_centered
+}
+
+#[total]
+pub fn hawkes_toxic_cancel_bid(imb_centered: u64, tox_thresh_bps: u64) -> bool
+    ensures { result ≡ specs.hawkes_toxic_cancel_bid imb_centered tox_thresh_bps }
+{
+    imb_centered <= BPS_SCALE.saturating_sub(tox_thresh_bps)
+}
+
+#[total]
+pub fn gtx_bid_admitted(bid_ticks: u64, mkt_ask_ticks: u64) -> bool
+    ensures { result ≡ specs.gtx_bid_admitted bid_ticks mkt_ask_ticks }
+{
+    bid_ticks + 1 <= mkt_ask_ticks
+}
+
+#[total]
+pub fn gtx_ask_admitted(ask_ticks: u64, mkt_bid_ticks: u64) -> bool
+    ensures { result ≡ specs.gtx_ask_admitted ask_ticks mkt_bid_ticks }
+{
+    mkt_bid_ticks + 1 <= ask_ticks
+}
+
+#[total]
+pub fn fifo_queue_step(order_lots: u64, q_ahead: u64, trade_lots: u64, is_through: u64) -> (u64, u64)
+    ensures { result ≡ specs.fifo_queue_step order_lots q_ahead trade_lots is_through }
+{
+    if is_through >= 1 {
+        (min_u64(order_lots, trade_lots), q_ahead)
+    } else {
+        (min_u64(order_lots, trade_lots.saturating_sub(q_ahead)), q_ahead.saturating_sub(trade_lots))
+    }
+}
+
+#[total]
+pub fn quote_preserve_priority(cur_on: u64, cur_ticks: u64, new_ticks: u64, toxic_cancel: u64) -> bool
+    ensures { result ≡ specs.quote_preserve_priority cur_on cur_ticks new_ticks toxic_cancel }
+{
+    cur_on >= 1 && toxic_cancel == 0 && cur_ticks == new_ticks
+}
+
+#[total]
+pub fn hf_req_disloc_bps(dual_fee_bps: u64, lat_guard_bps: u64, base_edge_bps: u64) -> u64
+    ensures { result ≡ specs.hf_req_disloc_bps dual_fee_bps lat_guard_bps base_edge_bps }
+{
+    max_u64(dual_fee_bps + lat_guard_bps, base_edge_bps)
+}
+
+#[total]
+pub fn hf_add_lots_capped(cur_lots: u64, max_lots: u64, lot_size: u64) -> u64
+    ensures { result ≡ specs.hf_add_lots_capped cur_lots max_lots lot_size }
+{
+    min_u64(lot_size, max_lots.saturating_sub(cur_lots))
+}
+
+#[total]
+pub fn hf_red_lots_capped(cur_lots: u64, lot_size: u64) -> u64
+    ensures { result ≡ specs.hf_red_lots_capped cur_lots lot_size }
+{
+    min_u64(lot_size, cur_lots)
+}
+
+#[total]
+pub fn hf_apply_fill_lots(cur_lots: u64, max_lots: u64, add_fill: u64, red_fill: u64) -> u64
+    ensures { result ≡ specs.hf_apply_fill_lots cur_lots max_lots add_fill red_fill }
+{
+    let up = min_u64(max_lots, cur_lots + add_fill);
+    up - min_u64(up, red_fill)
 }

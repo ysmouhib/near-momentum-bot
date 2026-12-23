@@ -6,15 +6,15 @@
   <!-- MANDATORY (Modern Web Guidance): declare schemes + inline FOUC prevention -->
   <meta name="color-scheme" content="light dark">
   <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark";}catch{}</script>
-  <title>near-rattle-quant v2 — Market-Neutral OU Basis + GLFT &amp; Rattle/AnTT Lab</title>
+  <title>near-rattle-quant v3 — Two-Layer Millisecond HFT &amp; 10-Asset Unified-PM Rattle/AnTT Lab</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="brand" href="#panel-live">
-        <span>near-rattle-quant v2</span>
-        <span class="brand-pill">Dual-Kernel AnTT + AVX2 Rattle</span>
+        <span>near-rattle-quant v3</span>
+        <span class="brand-pill">88-Theorem AnTT + 8-Lane AVX2 Rattle</span>
       </a>
       <div class="topbar-meta">
         <span class="badge" id="proofStatusBadge"><span class="dot"></span>AnTT Dual-Kernel: checking…</span>
@@ -29,35 +29,35 @@
   <main class="wrap">
     <section class="hero">
       <div>
-        <h1>Market-Neutral OU Basis + GLFT Arbitrage &amp; Rattle Efficiency Workbench</h1>
-        <p>Zero directional trend foundation. Pure <strong>Delta-Neutral Spot–Perpetual Basis &amp; 8h Funding Arbitrage</strong> + <strong>GLFT L2 Optimal Quoting</strong>, proved in Anthropic's <strong>AnTT Dual-Kernel</strong> (fast + Aeneas/Lean-verified kernel + Cartesian Cubical HITs) and compiled to <strong>4-Lane AVX2 SIMD Rattle</strong>.</p>
+        <h1>Two-Layer Millisecond HFT &amp; 10-Asset Unified-PM Rattle/AnTT Workbench</h1>
+        <p><strong>Layer 1 (Millisecond HFT)</strong>: Native Rattle event-driven <code>HedgeTicket</code> Spot–Perp arbitrage with <code>GTX</code> Post-Only admission, FIFO queue depletion, pipelined <code>+15ms</code> latencies, &amp; Taylor–Padé Spot-Hawkes Toxicity Cancel Shield (3.68M SHA-256 ticks). <strong>Layer 2 (VIP/Retail Macro Anchor)</strong>: 10-Asset Dynamic OU + Bellman + 4-leg anti-churn knapsack under formally proved <strong>Unified Portfolio Margin (+100% spike solvent)</strong>.</p>
       </div>
       <div class="topbar-meta">
-        <button type="button" class="btn primary" id="refreshLiveBtn">Refresh Dual-L2 Snapshot</button>
+        <button type="button" class="btn primary" id="refreshLiveBtn">Refresh Dual-L2 &amp; Hawkes</button>
       </div>
     </section>
 
     <div class="tabs-shell">
       <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Quant workbench sections">
-        <button type="button" role="tab" id="tab-live" aria-selected="true" focusgroupstart>Live Dual-Book &amp; GLFT</button>
-        <button type="button" role="tab" id="tab-backtest" aria-selected="false">Delta-Neutral Basis Studio</button>
-        <button type="button" role="tab" id="tab-bench" aria-selected="false">Rattle Efficiency Lab</button>
-        <button type="button" role="tab" id="tab-proofs" aria-selected="false">Dual-Kernel &amp; Cubical Proofs</button>
-        <button type="button" role="tab" id="tab-validate" aria-selected="false">CPCV / DSR / PBO &amp; Ablation</button>
-        <button type="button" role="tab" id="tab-overlay" aria-selected="false">Margin Guard &amp; Journal</button>
+        <button type="button" role="tab" id="tab-live" aria-selected="true" focusgroupstart>Live Dual-Book &amp; Hawkes</button>
+        <button type="button" role="tab" id="tab-backtest" aria-selected="false">HF Tick &amp; 10-Asset Studio</button>
+        <button type="button" role="tab" id="tab-bench" aria-selected="false">Rattle AVX2 &amp; Replay Lab</button>
+        <button type="button" role="tab" id="tab-proofs" aria-selected="false">88-Theorem AnTT Proofs</button>
+        <button type="button" role="tab" id="tab-validate" aria-selected="false">OOS, CPCV &amp; Ablation</button>
+        <button type="button" role="tab" id="tab-overlay" aria-selected="false">Unified PM &amp; Journal</button>
       </div>
 
-      <!-- TAB 1: LIVE DUAL-BOOK & GLFT -->
+      <!-- TAB 1: LIVE DUAL-BOOK, HAWKES & HEDGETICKET -->
       <div role="tabpanel" id="panel-live" aria-labelledby="tab-live" tabindex="0">
         <div class="panel-inner">
           <div class="kpi-grid">
             <div class="kpi"><div class="v" id="kpiSpotPerpMid">—</div><div class="k">Spot / Perp Mid</div></div>
             <div class="kpi"><div class="v" id="kpiMidBasis">—</div><div class="k">Live Traded Basis (bps)</div></div>
             <div class="kpi"><div class="v" id="kpiFunding">—</div><div class="k">8h Funding / APR</div></div>
-            <div class="kpi"><div class="v" id="kpiOuEdge">—</div><div class="k">OU Edge vs Entry Gate</div></div>
-            <div class="kpi"><div class="v" id="kpiGlftQuotes">—</div><div class="k">GLFT Bid &lt; Ask Quotes</div></div>
+            <div class="kpi"><div class="v" id="kpiHawkesShield">—</div><div class="k">Spot-Hawkes Cancel Shield</div></div>
+            <div class="kpi"><div class="v" id="kpiGlftQuotes">—</div><div class="k">GTX Perp / GLFT Quotes</div></div>
             <div class="kpi"><div class="v" id="kpiDualSpread">—</div><div class="k">Spot / Perp L2 Spread</div></div>
-            <div class="kpi"><div class="v val-good" id="kpiLiqBuffer">—</div><div class="k">+90% Spike Margin Guard</div></div>
+            <div class="kpi"><div class="v val-good" id="kpiLiqBuffer">—</div><div class="k">Unified PM +100% Spike</div></div>
             <div class="kpi"><div class="v" id="kpiAction">—</div><div class="k">Rattle Live Action</div></div>
           </div>
 
@@ -77,19 +77,19 @@
 
             <div class="card">
               <div class="card-head">
-                <h2>Causal OU Mean-Reversion &amp; GLFT Quote Telemetry</h2>
+                <h2>Taylor–Padé Hawkes Order-Flow &amp; GLFT Quote Telemetry</h2>
                 <span class="badge good" id="glftNonCrossBadge">Bid &lt; Ask Proved</span>
               </div>
               <div class="kpi-grid">
                 <div class="kpi"><div class="v" id="ouMu">—</div><div class="k">OU Equilibrium μ (bps)</div></div>
                 <div class="kpi"><div class="v" id="ouHalfLife">—</div><div class="k">OU Half-Life τ₁/₂</div></div>
-                <div class="kpi"><div class="v" id="ouCarrySplit">—</div><div class="k">Reversion / Carry (bps)</div></div>
-                <div class="kpi"><div class="v" id="glftRes">—</div><div class="k">GLFT Reservation Px</div></div>
+                <div class="kpi"><div class="v" id="hkSpotImb">—</div><div class="k">Spot / Perp Hawkes Imb</div></div>
+                <div class="kpi"><div class="v" id="hkGtxQuotes">—</div><div class="k">HedgeTicket GTX Bid/Ask</div></div>
                 <div class="kpi"><div class="v" id="glftSpread">—</div><div class="k">GLFT Spread / VPIN</div></div>
                 <div class="kpi"><div class="v" id="dualCostCmp">—</div><div class="k">Dual Maker vs Taker</div></div>
               </div>
               <div style="margin-block-start:14px">
-                <h3>4-Asset Cross-Sectional Funding &amp; Carry Scanner</h3>
+                <h3>10-Asset Cross-Sectional Funding &amp; Basis Scanner</h3>
                 <div class="kpi-grid" id="carryScannerCards"></div>
               </div>
             </div>
@@ -97,37 +97,46 @@
         </div>
       </div>
 
-      <!-- TAB 2: DELTA-NEUTRAL BASIS STUDIO -->
+      <!-- TAB 2: HF TICK & 10-ASSET ARBITRAGE STUDIO -->
       <div role="tabpanel" id="panel-backtest" aria-labelledby="tab-backtest" hidden="until-found">
         <div class="panel-inner">
           <div class="grid-sidebar">
             <div class="card">
-              <div class="card-head"><h2>OU Basis + GLFT Kernel Controls</h2></div>
+              <div class="card-head"><h2>Two-Layer Engine Controls</h2></div>
               <div class="form-grid">
-                <label class="field">Universe / Frequency
+                <label class="field" style="grid-column:1 / -1">Layer / Universe / Frequency
                   <select id="btUniverse">
-                    <option value="MULTI_ASSET_4X" selected>4-Asset Portfolio (1h, 13.1k bars)</option>
+                    <option value="DYNAMIC_10X_UNIFIED_PM" selected>Layer 2: 10-Asset Unified PM (4.0bp VIP/MM)</option>
+                    <option value="DYNAMIC_10X_LEGGED_IOC">Layer 2: 10-Asset Legged IOC (7.0bp Zero-Legging)</option>
+                    <option value="DYNAMIC_10X_SEGREGATED">Layer 2: 10-Asset Segregated 50/50</option>
+                    <option value="HF_TICK_NEAR_7D">Layer 1: NEAR 7-Day Real-Tick HFT (1.81M ms ticks!)</option>
+                    <option value="HF_TICK_SOL">Layer 1: SOL Real-Tick HFT (1.23M ms ticks)</option>
+                    <option value="HF_TICK_DOGE">Layer 1: DOGE Real-Tick HFT (642k ms ticks)</option>
+                    <option value="MULTI_ASSET_4X">4-Asset Equal-Sleeve (v2 Baseline, 1h)</option>
+                    <option value="NEARUSDT_1m">NEARUSDT 1m High-Freq (87.8k bars, NANO_EQ)</option>
                     <option value="NEARUSDT_1h">NEARUSDT Single-Asset (1h, 13.1k)</option>
-                    <option value="NEARUSDT_1m">NEARUSDT High-Freq (1m, 87.8k!)</option>
+                    <option value="BTCUSDT_1h">BTCUSDT Single-Asset (1h)</option>
                     <option value="ETHUSDT_1h">ETHUSDT Single-Asset (1h)</option>
                     <option value="SOLUSDT_1h">SOLUSDT Single-Asset (1h)</option>
-                    <option value="BTCUSDT_1h">BTCUSDT Single-Asset (1h)</option>
                   </select>
+                </label>
+                <label class="field">HF Latency (ms)
+                  <input id="btLatMs" type="number" value="15" step="5" min="1" max="200">
+                </label>
+                <label class="field">HF Dual Fee (0.1bp)
+                  <input id="btFeeTbps" type="number" value="0" step="5" min="-5" max="40">
+                </label>
+                <label class="field">HF FIFO Queue ($)
+                  <input id="btQUsd" type="number" value="1500" step="500" min="100" max="10000">
+                </label>
+                <label class="field">Hawkes Shield (bps)
+                  <input id="btHawkesTox" type="number" value="3500" step="500" min="1000" max="20000">
                 </label>
                 <label class="field">OU Entry Hurdle z
                   <input id="btEntryZ" type="number" value="0.65" step="0.15" min="0" max="3">
                 </label>
                 <label class="field">Hysteresis Gap (bps)
                   <input id="btHyst" type="number" value="22" step="2" min="2" max="40">
-                </label>
-                <label class="field">Safety Buffer (bps)
-                  <input id="btSafety" type="number" value="4" step="1" min="0" max="20">
-                </label>
-                <label class="field">Hedged Pair Cap (bps)
-                  <input id="btCap" type="number" value="4500" step="500" min="1000" max="5000">
-                </label>
-                <label class="field">GP Trade Rate (bps)
-                  <input id="btRate" type="number" value="10000" step="500" min="1000" max="10000">
                 </label>
                 <label class="field">Spot Maker Fee (bps)
                   <input id="btSpotMaker" type="number" value="2" step="1" min="0" max="20">
@@ -140,38 +149,44 @@
                 <label><input type="checkbox" id="btTakerOnly"> Stress: Force Dual-Taker (Disable GLFT Maker)</label>
                 <label><input type="checkbox" id="btOverlay"> Enable Kill-Switch Drawdown Overlay</label>
               </div>
-              <button type="button" class="btn primary" id="runBacktestBtn" style="inline-size:100%">Run Delta-Neutral Backtest</button>
+              <button type="button" class="btn primary" id="runBacktestBtn" style="inline-size:100%">Run Verified Rattle Engine</button>
               <p id="btStatus" style="font:400 0.78rem var(--font-mono);color:var(--ink-soft);margin-block-start:8px"></p>
             </div>
 
             <div>
               <div class="kpi-grid">
-                <div class="kpi"><div class="v" id="btRet">—</div><div class="k">Delta-Neutral Net Ret</div></div>
+                <div class="kpi"><div class="v" id="btRet">—</div><div class="k">Net Return</div></div>
                 <div class="kpi"><div class="v" id="btSharpe">—</div><div class="k">Ann. Sharpe Ratio</div></div>
                 <div class="kpi"><div class="v" id="btDd">—</div><div class="k">Max Drawdown</div></div>
-                <div class="kpi"><div class="v" id="btBeta">—</div><div class="k">Realized BTC Beta</div></div>
-                <div class="kpi"><div class="v" id="btStaticCmp">—</div><div class="k">vs Legacy Trend Ret</div></div>
-                <div class="kpi"><div class="v" id="btMakerShare">—</div><div class="k">GLFT Maker / Margin Buf</div></div>
+                <div class="kpi"><div class="v" id="btBeta">—</div><div class="k">BTC / Spot Beta</div></div>
+                <div class="kpi"><div class="v" id="btStaticCmp">—</div><div class="k" id="btStaticCmpLbl">Legs / Legacy Cmp</div></div>
+                <div class="kpi"><div class="v" id="btMakerShare">—</div><div class="k">Maker % / Solvency Buf</div></div>
               </div>
 
               <div class="card" style="margin-block-start:14px">
-                <div class="card-head"><h2>Equity Curve: OU Basis + GLFT vs Static Carry vs Legacy Trend (v2)</h2></div>
+                <div class="card-head"><h2>Equity Curve (Selected Engine vs Static Carry vs Legacy Trend)</h2></div>
                 <div class="legend">
-                  <span><i class="swatch" style="background:var(--accent)"></i>OU Basis + GLFT (Delta-Neutral)</span>
-                  <span><i class="swatch" style="background:var(--good)"></i>Naive Static Carry (Always-On)</span>
+                  <span><i class="swatch" style="background:var(--accent)"></i>Selected Verified Rattle Engine</span>
+                  <span><i class="swatch" style="background:var(--good)"></i>Baseline / Reference (1.0x or Static Carry)</span>
                   <span><i class="swatch" style="background:var(--bad)"></i>Legacy Directional Trend (v2)</span>
                 </div>
-                <svg class="chart" id="chartEquity" viewBox="0 0 760 230" role="img" aria-label="Delta-neutral vs trend equity comparison"></svg>
+                <svg class="chart" id="chartEquity" viewBox="0 0 760 230" role="img" aria-label="Arbitrage equity comparison"></svg>
               </div>
 
               <div class="grid-2" style="margin-block-start:14px">
                 <div class="card">
-                  <div class="card-head"><h2>Traded Basis Xₜ &amp; Dynamic OU Free Boundaries</h2></div>
-                  <div class="legend">
-                    <span><i class="swatch" style="background:var(--accent)"></i>Expected Edge (bps)</span>
-                    <span><i class="swatch" style="background:var(--warn)"></i>OU Entry Boundary</span>
-                    <span><i class="swatch" style="background:var(--good)"></i>OU Exit Boundary</span>
-                  </div>
+                  <div class="card-head"><h2>Layer 1 Millisecond Latency Alpha-Decay (1–150 ms, 1.81M Ticks)</h2></div>
+                  <svg class="chart" id="chartHfLatency" viewBox="0 0 520 190" role="img" aria-label="Millisecond latency alpha decay curve"></svg>
+                </div>
+                <div class="card">
+                  <div class="card-head"><h2>Layer 1 Honest Fee-Tier Frontier (−0.5 to +4.0 bps)</h2></div>
+                  <svg class="chart" id="chartHfFees" viewBox="0 0 520 190" role="img" aria-label="High-frequency fee tier frontier"></svg>
+                </div>
+              </div>
+
+              <div class="grid-2" style="margin-block-start:14px">
+                <div class="card">
+                  <div class="card-head"><h2>Layer 2 OU Basis &amp; Dynamic Free Boundaries</h2></div>
                   <svg class="chart" id="chartBasisOu" viewBox="0 0 520 190" role="img" aria-label="OU basis and free boundaries chart"></svg>
                 </div>
                 <div class="card">
@@ -203,18 +218,18 @@
         </div>
       </div>
 
-      <!-- TAB 3: RATTLE EFFICIENCY & SOUNDNESS LAB -->
+      <!-- TAB 3: RATTLE AVX2 & REAL-TICK REPLAY LAB -->
       <div role="tabpanel" id="panel-bench" aria-labelledby="tab-bench" hidden="until-found">
         <div class="panel-inner">
           <div class="card-head" style="margin-block-end:12px">
-            <h2>Anthropic Rattle (.rt) &amp; AnTT Efficiency Benchmark (1,000,000 Fixed-Point Ticks)</h2>
+            <h2>Anthropic Rattle (.rt) 8-Lane AVX2 &amp; Real Millisecond Tick Replay Benchmark</h2>
             <button type="button" class="btn primary" id="runBenchBtn">Re-Run Live Benchmark (250k Ticks)</button>
           </div>
 
           <div class="kpi-grid">
-            <div class="kpi"><div class="v val-good" id="bnSimdTps">—</div><div class="k">Rattle 4-Lane AVX2 Throughput</div></div>
-            <div class="kpi"><div class="v val-good" id="bnSpeedup">—</div><div class="k">Speedup vs Python 3.12</div></div>
-            <div class="kpi"><div class="v" id="bnP99">—</div><div class="k">AVX2 p50 / p99 Latency</div></div>
+            <div class="kpi"><div class="v val-good" id="bnSimdTps">—</div><div class="k">Peak Rattle AVX2 Throughput</div></div>
+            <div class="kpi"><div class="v val-good" id="bnSpeedup">—</div><div class="k">Peak Speedup vs Python</div></div>
+            <div class="kpi"><div class="v val-good" id="bnHfReplay">—</div><div class="k">Real-Tick HF Replay Speedup</div></div>
             <div class="kpi"><div class="v" id="bnYmmCount">—</div><div class="k">Emitted 256-bit ymm Insns</div></div>
             <div class="kpi"><div class="v" id="bnWarmSpeedup">—</div><div class="k">AnTT Cold vs Warm Cache</div></div>
             <div class="kpi"><div class="v val-good" id="bnBugsScore">—</div><div class="k">Planted-Bug Soundness Gate</div></div>
@@ -223,14 +238,14 @@
           <div class="grid-2" style="margin-block-start:16px">
             <div class="card">
               <div class="card-head">
-                <h2>Throughput Across 5 Bit-Identical Runtimes (Million Ticks / sec)</h2>
+                <h2>Throughput Across 6 Bit-Identical Runtimes (Million Ticks / sec)</h2>
                 <span class="badge good" id="bnChecksumBadge">Checksum: —</span>
               </div>
               <svg class="chart" id="chartBenchTps" viewBox="0 0 560 220" role="img" aria-label="Runtime throughput benchmark chart"></svg>
             </div>
             <div class="card">
               <div class="card-head">
-                <h2>x86-64 AVX2 Disassembly Audit (<code>step_arb_simd_4lane</code>)</h2>
+                <h2>x86-64 AVX2 Disassembly Audit (<code>step_arb_simd_8lane</code>)</h2>
                 <span class="badge" id="bnDisasmBadge">objdump -d -M intel</span>
               </div>
               <pre class="code-view" id="disasmView" style="max-block-size:220px">Loading AVX2 disassembly…</pre>
@@ -240,7 +255,7 @@
           <div class="card" style="margin-block-start:16px">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="bench-table-caption">
               <table class="data-table" id="benchTable">
-                <caption id="bench-table-caption">1,000,000-Tick Runtime &amp; Tail-Latency Comparison (Zero-ULP FNV-1a Checksum Parity)</caption>
+                <caption id="bench-table-caption">1,000,000-Tick 8-Asset Runtime &amp; Tail-Latency Comparison (Zero-ULP FNV-1a Parity Across All 6 Runtimes)</caption>
                 <thead>
                   <tr>
                     <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="benchTable" aria-description="Sortable">Runtime / Rattle Variant <span class="sort-icon" aria-hidden="true"></span></button></th>
@@ -261,7 +276,7 @@
           <div class="card">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="bugs-table-caption">
               <table class="data-table" id="bugsTable">
-                <caption id="bugs-table-caption">Adversarial Planted-Bug Rejection Gate (Rule #12 — Compile-Time Soundness Audit)</caption>
+                <caption id="bugs-table-caption">Adversarial 10/10 Planted-Bug Rejection Gate (AnTT + Rattle Linear HedgeTicket Compile-Time Audit)</caption>
                 <thead>
                   <tr>
                     <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="bugsTable" aria-description="Sortable">Planted Bug ID <span class="sort-icon" aria-hidden="true"></span></button></th>
@@ -298,7 +313,7 @@
         </div>
       </div>
 
-      <!-- TAB 4: DUAL-KERNEL & CUBICAL PROOFS -->
+      <!-- TAB 4: 88-THEOREM DUAL-KERNEL & CUBICAL PROOFS -->
       <div role="tabpanel" id="panel-proofs" aria-labelledby="tab-proofs" hidden="until-found">
         <div class="panel-inner">
           <div class="kpi-grid">
@@ -313,7 +328,7 @@
           <div class="card" style="margin-block-start:16px">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="parity-caption">
               <table class="data-table" id="parityTable">
-                <caption id="parity-caption">6-Engine Bit-Exact Parity: AnTT (antt nf) == Rattle Plain/SoA/AVX2 == Python == Browser BigInt</caption>
+                <caption id="parity-caption">34/34 Vector 6-Engine Bit-Exact Parity: AnTT (antt nf) == Rattle Plain/SoA/4-Lane/8-Lane AVX2 == Python == Browser BigInt</caption>
                 <thead>
                   <tr>
                     <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="parityTable" aria-description="Sortable">Vector <span class="sort-icon" aria-hidden="true"></span></button></th>
@@ -332,7 +347,7 @@
           <div class="card">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="theorems-caption">
               <table class="data-table" id="theoremsTable">
-                <caption id="theorems-caption">Machine-Checked AnTT Theorems Across All 10 Proof Modules (0 Holes, 0 Axioms)</caption>
+                <caption id="theorems-caption">Machine-Checked AnTT Theorems Across All 15 Proof Modules (88 Theorems, 0 Holes, 0 Axioms)</caption>
                 <thead>
                   <tr>
                     <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="theoremsTable" aria-description="Sortable">Module <span class="sort-icon" aria-hidden="true"></span></button></th>
@@ -347,28 +362,48 @@
 
           <div class="grid-2" style="margin-block-start:16px">
             <div class="card">
-              <h3>Cartesian Cubical HIT (`CubicalFills.antt`)</h3>
+              <h3>Pure-Integer Hawkes Toxicity Shield (<code>HfHawkes.antt</code>)</h3>
+              <pre class="code-view" id="hawkesCodeView">Loading…</pre>
+            </div>
+            <div class="card">
+              <h3>4-Leg Anti-Churn Knapsack (<code>PortfolioAlloc.antt</code>)</h3>
+              <pre class="code-view" id="allocCodeView">Loading…</pre>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-block-start:16px">
+            <div class="card">
+              <h3>Cartesian Cubical HIT (<code>CubicalFills.antt</code>)</h3>
               <pre class="code-view" id="cubicalCodeView">Loading…</pre>
             </div>
             <div class="card">
-              <h3>Linear `HedgeTicket` Resource Type (`rattle_core/crate/src/lib.rt`)</h3>
+              <h3>Linear <code>HedgeTicket</code> Resource Type (<code>rattle_core/crate/src/lib.rt</code>)</h3>
               <pre class="code-view" id="rtCodeView">Loading…</pre>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- TAB 5: CPCV / DSR / PBO & ABLATION -->
+      <!-- TAB 5: REAL-TICK OOS, 10-ASSET CPCV / DSR / PBO & 10-ROW ABLATION -->
       <div role="tabpanel" id="panel-validate" aria-labelledby="tab-validate" hidden="until-found">
         <div class="panel-inner">
+          <div class="card" style="margin-block-end:14px">
+            <div class="card-head">
+              <h2>Layer 1 — Real Millisecond Tick Out-of-Sample Validation (3.68M SHA-256 <code>aggTrades</code> Ticks)</h2>
+              <span class="badge good" id="hfCorpusBadge">3.68M Ticks · SHA-256 Verified</span>
+            </div>
+            <div class="kpi-grid" id="hfOosKpiGrid"></div>
+          </div>
+
           <div class="card-head" style="margin-block-end:10px">
-            <h2>Statistical Honesty Battery (Purged CPCV · PBO · Deflated Sharpe · BTC Neutrality)</h2>
-            <label class="field" style="inline-size:180px">Inspect Symbol
+            <h2>Layer 2 — Statistical Honesty Battery (10-Asset Unified PM CPCV · 12m/6m Holdout · DSR · PBO)</h2>
+            <label class="field" style="inline-size:240px">Inspect Engine / Symbol
               <select id="valSymbolSelect">
-                <option value="NEARUSDT" selected>NEARUSDT (1h)</option>
-                <option value="ETHUSDT">ETHUSDT (1h)</option>
-                <option value="SOLUSDT">SOLUSDT (1h)</option>
-                <option value="BTCUSDT">BTCUSDT (1h)</option>
+                <option value="PORTFOLIO_10X_UNIFIED_PM" selected>10-Asset Unified PM Portfolio (1h)</option>
+                <option value="NEARUSDT">NEARUSDT Single-Asset (1h)</option>
+                <option value="ETHUSDT">ETHUSDT Single-Asset (1h)</option>
+                <option value="SOLUSDT">SOLUSDT Single-Asset (1h)</option>
+                <option value="BTCUSDT">BTCUSDT Single-Asset (1h)</option>
               </select>
             </label>
           </div>
@@ -384,7 +419,7 @@
             <div class="kpi"><div class="v" id="vPbo">—</div><div class="k">CPCV Overfit Prob (PBO)</div></div>
             <div class="kpi"><div class="v" id="vBeta">—</div><div class="k">Realized BTC Beta</div></div>
             <div class="kpi"><div class="v" id="vTrials">—</div><div class="k">Cumulative Trials Charged</div></div>
-            <div class="kpi"><div class="v" id="vHf1m">—</div><div class="k">NEAR 1m HF (87.8k bars)</div></div>
+            <div class="kpi"><div class="v" id="vHoldout6m">—</div><div class="k">Untouched 6m Holdout OOS</div></div>
           </div>
 
           <div class="grid-2" style="margin-block-start:16px">
@@ -401,7 +436,7 @@
           <div class="card" style="margin-block-start:16px">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="ablation-caption">
               <table class="data-table" id="ablationTable">
-                <caption id="ablation-caption">Head-to-Head Ablation: Market-Neutral OU Basis + GLFT vs Legacy Directional Trend</caption>
+                <caption id="ablation-caption">Head-to-Head 10-Row Ablation: Two-Layer Market-Neutral Arbitrage &amp; Anti-Churn vs Legacy Directional Trend</caption>
                 <thead>
                   <tr>
                     <th scope="col" data-type="text"><button type="button" command="--sort" commandfor="ablationTable" aria-description="Sortable">Strategy Variant <span class="sort-icon" aria-hidden="true"></span></button></th>
@@ -421,12 +456,12 @@
         </div>
       </div>
 
-      <!-- TAB 6: MARGIN GUARD & HUMAN JOURNAL -->
+      <!-- TAB 6: UNIFIED PM MARGIN GUARD & HUMAN JOURNAL -->
       <div role="tabpanel" id="panel-overlay" aria-labelledby="tab-overlay" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
             <div class="card-head">
-              <h2>Dual-Wallet Margin Guard &amp; 3-State Kill-Switch Overlay</h2>
+              <h2>Unified Portfolio Margin (+100% Spike) &amp; 3-State Kill-Switch Overlay</h2>
               <div class="topbar-meta">
                 <button type="button" class="btn primary" id="openArmBtn" command="show-modal" commandfor="governanceDialog">Arm Bot…</button>
                 <button type="button" class="btn danger" id="openDisarmBtn" command="show-modal" commandfor="governanceDialog">Disarm Entries…</button>
@@ -435,13 +470,13 @@
             <div class="kpi-grid">
               <div class="kpi"><div class="v" id="ovMode">—</div><div class="k">Governance Mode</div></div>
               <div class="kpi"><div class="v" id="ovMult">—</div><div class="k">Size Multiplier</div></div>
-              <div class="kpi"><div class="v" id="ovSplit">—</div><div class="k">Spot / Perp Collateral</div></div>
-              <div class="kpi"><div class="v val-good" id="ovSpikeEq">—</div><div class="k">Post +90% Spike Equity</div></div>
+              <div class="kpi"><div class="v val-good" id="ovUniPmEq">—</div><div class="k">Unified PM +100% Spike</div></div>
+              <div class="kpi"><div class="v val-good" id="ovSpikeEq">—</div><div class="k">Segregated +90% Spike</div></div>
               <div class="kpi"><div class="v" id="ovAcc">—</div><div class="k">Human Acc (Wilson 95%)</div></div>
               <div class="kpi"><div class="v" id="ovCooldown">—</div><div class="k">Post-Arm Cooldown</div></div>
             </div>
             <p style="font-size:0.82rem;color:var(--ink-soft);margin-block-start:12px">
-              Formally proved in <code>MarginSafety.antt</code> &amp; <code>Overlay.antt</code>: 50/50 dual-wallet collateral guarantees <strong>short-perp solvency across any instantaneous price spike up to +90%</strong> (<code>mmr_bps ≤ 500</code>); <strong>DISARMED</strong> blocks new entries without panic-unwinding; <strong>STOPPED</strong> stays locked until explicit human re-arm with mandatory rationale.
+              Formally proved in <code>MarginSafety.antt</code> &amp; <code>Overlay.antt</code>: Unified Portfolio Margin (90% hedged budget, 20% Spot collateral haircut, 5% MMR) guarantees <strong>strict solvency under any instantaneous +100% Spot/Perp rally</strong> (`unified_pm_strict_surplus_under_100pct_spike`), while Segregated 50/50 stays solvent up to +90%; <strong>DISARMED</strong> blocks new entries without panic-unwinding; <strong>STOPPED</strong> stays locked until explicit human re-arm.
             </p>
           </div>
 
@@ -469,8 +504,8 @@
     <div class="sr-only" id="tableSortStatus" role="status" aria-live="polite"></div>
 
     <footer class="footer-note">
-      <span>Educational &amp; quantitative research workbench. Not financial advice. Strictly local execution — zero GitHub pushes.</span>
-      <span>6-Engine Verified: AnTT Dual-Kernel (Fast + Aeneas-Proved) · Rattle Plain / SoA / AVX2 · Python · Browser BigInt</span>
+      <span>Educational &amp; quantitative research workbench. Not financial advice. Strictly local execution.</span>
+      <span>6-Engine Verified: 88-Theorem AnTT Dual-Kernel · Rattle Plain / SoA / 4-Lane / 8-Lane AVX2 + Millisecond Tick Sim · Python · Browser BigInt</span>
     </footer>
   </main>
 
@@ -481,7 +516,7 @@
       <p id="govDialogDesc">Every governance change is appended permanently to the immutable journal and audited with Wilson 95% confidence bounds.</p>
       <form method="dialog" id="govForm">
         <label class="field">Mandatory Rationale (--note)
-          <textarea id="govNote" rows="3" required placeholder="e.g., Positive funding across NEAR/ETH/SOL with wide OU basis and healthy 50/50 margin cushion" autofocus></textarea>
+          <textarea id="govNote" rows="3" required placeholder="e.g., Positive funding across 10-asset universe with healthy Unified PM +100% spike buffer" autofocus></textarea>
         </label>
         <div class="dialog-actions">
           <button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button>

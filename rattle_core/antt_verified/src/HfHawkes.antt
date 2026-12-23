@@ -1,0 +1,90 @@
+-- High-Frequency Self-Exciting Hawkes Order-Flow Kernel & Toxic-Sweep Cancel Shield.
+-- Implements a pure-integer 2nd-order Taylor-Padé reciprocal exponential decay kernel:
+--   D(dt, tau) = floor(10000 * 2*tau^2 / (2*tau^2 + 2*tau*dt + dt^2))
+-- Zero floating-point exp(), zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from native.Nat use le-div_iff_mul-le
+from std.Bool use Bool, cond, true
+from std.Path use ◌≡◌
+from near_rattle_specs.Fees use BPS_SCALE
+
+-- Pure-integer monotonic decay factor in [0, 10000] bps for irregular inter-trade lag dt_ms.
+abbrev pub hawkes_decay_bps : ℕ → ℕ → ℕ
+hawkes_decay_bps dt_ms tau_ms =
+  let num = 2 * tau_ms * tau_ms in
+  let denom = num + 2 * tau_ms * dt_ms + dt_ms * dt_ms in
+  cond (leb denom 0) BPS_SCALE ((BPS_SCALE * num) / denom)
+
+-- Exact O(1) recursive Hawkes intensity update per tick arrival.
+abbrev pub hawkes_step_intensity : ℕ → ℕ → ℕ → ℕ → ℕ
+hawkes_step_intensity prev_lam dt_ms tau_ms jump_imp =
+  (prev_lam * hawkes_decay_bps dt_ms tau_ms) / BPS_SCALE + jump_imp
+
+-- Centered Hawkes directional imbalance in [0, 20000] bps (10000 = neutral).
+abbrev pub hawkes_imbalance_centered : ℕ → ℕ → ℕ → ℕ
+hawkes_imbalance_centered buy_lam sell_lam eps =
+  let tot = buy_lam + sell_lam + eps in
+  cond (leb tot 0)
+    BPS_SCALE
+    (BPS_SCALE + (buy_lam * BPS_SCALE) / tot - (sell_lam * BPS_SCALE) / tot)
+
+-- Spot-Hawkes Toxic Cancel Shield:
+--   Pull Perp Ask when Spot buying burst pushes imb >= 10000 + tox_thresh_bps
+--   Pull Perp Bid when Spot selling burst pushes imb <= 10000 - tox_thresh_bps.
+abbrev pub hawkes_toxic_cancel_ask : ℕ → ℕ → Bool
+hawkes_toxic_cancel_ask imb_centered tox_thresh_bps =
+  leb (BPS_SCALE + tox_thresh_bps) imb_centered
+
+abbrev pub hawkes_toxic_cancel_bid : ℕ → ℕ → Bool
+hawkes_toxic_cancel_bid imb_centered tox_thresh_bps =
+  leb imb_centered (BPS_SCALE - tox_thresh_bps)
+
+-- ============================================================================
+-- Machine-Checked High-Frequency Hawkes Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Zero elapsed time gives exact unit kernel (10000 bps = 1.0000).
+pub hawkes_decay_at_zero_exact : (tau : ℕ) →
+  0 < tau →
+  hawkes_decay_bps 0 tau ≡ BPS_SCALE
+hawkes_decay_at_zero_exact tau h = grind h
+
+-- Theorem 2: Decay kernel NEVER exceeds 1.0000 (10000 bps) — intensity cannot explode.
+pub hawkes_decay_bounded_unit : (dt tau : ℕ) →
+  hawkes_decay_bps dt tau ≤ BPS_SCALE
+hawkes_decay_bounded_unit dt tau = grind
+
+-- Theorem 3: Longer inter-trade silence monotonically lowers the decay factor.
+pub hawkes_decay_monotone_dt : (dt1 dt2 tau : ℕ) →
+  0 < tau → dt1 ≤ dt2 →
+  hawkes_decay_bps dt2 tau ≤ hawkes_decay_bps dt1 tau
+hawkes_decay_monotone_dt dt1 dt2 tau htau hdt =
+  let n = 2 * tau * tau in
+  let d1 = n + 2 * tau * dt1 + dt1 * dt1 in
+  let d2 = n + 2 * tau * dt2 + dt2 * dt2 in
+  let hlin : 2 * tau * dt1 ≤ 2 * tau * dt2 = grind hdt in
+  let hsq : dt1 * dt1 ≤ dt2 * dt2 = grind hdt in
+  let hd1_pos : 0 < d1 = grind htau in
+  let hd_le : d1 ≤ d2 = omega (hlin, hsq) in
+  let hd2_pos : 0 < d2 = omega (hd1_pos, hd_le) in
+  let a = BPS_SCALE * n in
+  let hmul : (a / d2) * d2 ≤ a = grind hd2_pos in
+  let hq : (a / d2) * d1 ≤ (a / d2) * d2 = grind hd_le in
+  let hqa : (a / d2) * d1 ≤ a = omega (hq, hmul) in
+  let hdiv : a / d2 ≤ a / d1 = (le-div_iff_mul-le {k = d1} {x = a / d2} {y = a} hd1_pos).1 hqa in
+  grind (hd1_pos, hd2_pos, hdiv)
+
+-- Theorem 4: Absent a new jump, Hawkes intensity monotonically cools down.
+pub hawkes_no_jump_cools_intensity : (lam dt tau : ℕ) →
+  hawkes_step_intensity lam dt tau 0 ≤ lam
+hawkes_no_jump_cools_intensity lam dt tau =
+  let hdec : hawkes_decay_bps dt tau ≤ BPS_SCALE = hawkes_decay_bounded_unit dt tau in
+  grind hdec
+
+-- Theorem 5: Toxic upward Spot Hawkes surge strictly triggers Perp Ask cancellation.
+pub hawkes_toxic_surge_cancels_ask : (imb thresh : ℕ) →
+  BPS_SCALE + thresh ≤ imb →
+  hawkes_toxic_cancel_ask imb thresh ≡ true
+hawkes_toxic_surge_cancels_ask imb thresh h = grind h

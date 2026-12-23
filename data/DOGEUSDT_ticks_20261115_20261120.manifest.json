@@ -1,0 +1,54 @@
+{
+  "symbol": "DOGEUSDT",
+  "dates": [
+    "2026-11-15",
+    "2026-11-20"
+  ],
+  "tick_size": 1e-05,
+  "total_ticks": 642319,
+  "spot_ticks": 282766,
+  "perp_ticks": 359553,
+  "first_ts_ms": 1794700800004,
+  "last_ts_ms": 1795219199630,
+  "monotonic_ts": true,
+  "all_sha256_verified": true,
+  "days": [
+    {
+      "date": "2026-11-15",
+      "spot_ticks": 154504,
+      "perp_ticks": 179392,
+      "merged_ticks": 333896,
+      "mean_price": 0.058276
+    },
+    {
+      "date": "2026-11-20",
+      "spot_ticks": 128262,
+      "perp_ticks": 180161,
+      "merged_ticks": 308423,
+      "mean_price": 0.055373
+    }
+  ],
+  "files": [
+    {
+      "name": "spot_DOGEUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "b9e5123d794235a157e68520476d678d000d673b716c72c55f7e848475d9942d",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_DOGEUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "ea8adfc1bbea50fa529f18de5d93a238be709d289b034bd70095b3e6dc4e8ebd",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_DOGEUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "406685445f3f30c78f30119b0e7f1a843cb1a34f671ef8a13a72d9e22c1f7550",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_DOGEUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "b7f6b4616646a146351ceace8003ad745953176b12436562c57767a01c1fe2b6",
+      "sha256_verified": true
+    }
+  ],
+  "generated_utc": "2026-12-23T00:19:46.298451+00:00"
+}

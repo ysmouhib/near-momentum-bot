@@ -56,6 +56,79 @@ export function makerExpectedFrictionBps(makerFee, advSel, missPenalty) {
   return Number(BigInt(makerFee) + BigInt(advSel) + BigInt(missPenalty));
 }
 
+export function glftNetMakerFrictionBps(makerFee, advSel, missPen, spreadCap) {
+  const s = BigInt(advSel) + BigInt(missPen);
+  const c = BigInt(spreadCap);
+  return Number(BigInt(makerFee) + (s >= c ? s - c : 0n));
+}
+
+export function bellmanShouldExit(edge, exitFloor, fundOff, unwFloor, lock) {
+  return fundOff <= unwFloor || (lock === 0 && edge <= exitFloor);
+}
+
+export function bellmanNextTargetBps(curW, targetW, maxW, edge, entryT, exitFloor, fundOff, minFund, unwFloor, lock) {
+  const cw = Math.min(curW, maxW);
+  const tw = Math.min(targetW, maxW);
+  if (bellmanShouldExit(edge, exitFloor, fundOff, unwFloor, lock)) return 0;
+  if (ouShouldEnter(edge, entryT, fundOff, minFund)) return tw;
+  return cw;
+}
+
+export function uniAdjEquityAfterSpike(equity, hedgedNotional, pmBps, cSpotBps) {
+  const hc = BPS_SCALE >= BigInt(cSpotBps) ? BPS_SCALE - BigInt(cSpotBps) : 0n;
+  const loss = (BigInt(hedgedNotional) * BigInt(pmBps) * hc) / BPS_SQ;
+  const e = BigInt(equity);
+  return Number(e >= loss ? e - loss : 0n);
+}
+
+export function rotationShouldReplace(incEdge, chalEdge, exitA, entryB, rotMargin) {
+  return incEdge + exitA + entryB + rotMargin <= chalEdge;
+}
+
+export function allocKnapsackSum(remBudget, cap, desiredList) {
+  let rem = remBudget;
+  let tot = 0;
+  for (const d of desiredList) {
+    const w = Math.min(rem, Math.min(d, cap));
+    tot += w;
+    rem -= w;
+  }
+  return tot;
+}
+
+export function hawkesDecayBps(dtMs, tauMs) {
+  const t = BigInt(tauMs);
+  const d = BigInt(dtMs);
+  const num = 2n * t * t;
+  const denom = num + 2n * t * d + d * d;
+  if (denom <= 0n) return Number(BPS_SCALE);
+  return Number((BPS_SCALE * num) / denom);
+}
+
+export function hawkesImbalanceCentered(buyLam, sellLam, eps) {
+  const b = BigInt(buyLam);
+  const s = BigInt(sellLam);
+  const tot = b + s + BigInt(eps);
+  if (tot <= 0n) return Number(BPS_SCALE);
+  const up = (b * BPS_SCALE) / tot;
+  const dn = (s * BPS_SCALE) / tot;
+  const sum = BPS_SCALE + up;
+  return Number(sum >= dn ? sum - dn : 0n);
+}
+
+export function gtxBidAdmitted(bidTicks, mktAskTicks) {
+  return bidTicks + 1 <= mktAskTicks;
+}
+
+export function fifoQueueStep(orderLots, qAhead, tradeLots, isThrough) {
+  if (isThrough >= 1) return [Math.min(orderLots, tradeLots), qAhead];
+  return [Math.min(orderLots, Math.max(0, tradeLots - qAhead)), Math.max(0, qAhead - tradeLots)];
+}
+
+export function hfReqDislocBps(dualFee, latGuard, baseEdge) {
+  return Math.max(dualFee + latGuard, baseEdge);
+}
+
 export function chooseExecMode(urgency, maxPassive, makerBps, takerBps) {
   if (BigInt(urgency) <= BigInt(maxPassive)) {
     return BigInt(makerBps) <= BigInt(takerBps) ? 0 : 1;
@@ -399,12 +472,24 @@ export function computeParityVectors() {
     v_glft_res_skewed, v_glft_bid_1, v_glft_ask_1,
     v_dn_shock_up, v_dn_shock_down, v_margin_eq_80pct_spike, v_margin_req_80pct_spike,
     v_arb_trace_out,
+    v_glft_net_maker: glftNetMakerFrictionBps(2, 3, 2, 2),
+    v_bellman_exit: bellmanShouldExit(1, 2, 9998, 9965, 1) ? 1 : 0,
+    v_bellman_target: bellmanNextTargetBps(0, 3000, 3000, 28, 21, 2, 10004, 10001, 9965, 0),
+    v_uni_adj_eq: uniAdjEquityAfterSpike(1000000, 900000, 20000, 8000),
+    v_rot_replace: rotationShouldReplace(12, 31, 6, 6, 4) ? 1 : 0,
+    v_knapsack_sum: allocKnapsackSum(9000, 3000, [4000, 3500, 2500, 3000]),
+    v_hawkes_decay: hawkesDecayBps(200, 400),
+    v_hawkes_imb: hawkesImbalanceCentered(4500, 1500, 1000),
+    v_gtx_bid_ok: gtxBidAdmitted(3027, 3028) ? 1 : 0,
+    v_fifo_touch_blocked: fifoQueueStep(125000, 500000, 400000, 0)[0],
+    v_fifo_touch_partial: fifoQueueStep(125000, 500000, 580000, 0)[0],
+    v_hf_req_disloc: hfReqDislocBps(20, 15, 35),
   };
 }
 
 export function benchArbTicks(ticks = 1000000) {
-  const nTicks = Math.floor(ticks / 4) * 4;
-  const nSteps = nTicks / 4;
+  const nTicks = Math.floor(ticks / 8) * 8;
+  const nSteps = nTicks / 8;
   const acfg = {
     max_weight_bps: 4500, trade_rate_bps: 7500, band_bps: 200, max_passive_urgency_bps: 6500,
     hysteresis_bps: 6, safety_bps: 4, min_fund_offset: 9995, unwind_fund_floor: 9975,
@@ -447,10 +532,10 @@ export function benchArbTicks(ticks = 1000000) {
     sps[i] = ((r2 >> 30n) % 512n === 0n) ? 18400 : Number(10000n + ((r2 >> 36n) % 300n));
   }
 
-  const eq = [1000000, 1000000, 1000000, 1000000];
-  const wt = [0, 0, 0, 0];
+  const eq = [1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000];
+  const wt = [0, 0, 0, 0, 0, 0, 0, 0];
   let h = 0xcbf29ce484222325n;
-  const chunkSteps = Math.max(1, Math.min(250, nSteps));
+  const chunkSteps = Math.max(1, Math.min(125, nSteps));
   const chunkNs = [];
   const nowNs = () => (typeof process !== "undefined" && process.hrtime && process.hrtime.bigint)
     ? process.hrtime.bigint()
@@ -462,8 +547,8 @@ export function benchArbTicks(ticks = 1000000) {
     const end = Math.min(nSteps, offset + chunkSteps);
     const t0 = nowNs();
     for (let idx = offset; idx < end; idx++) {
-      const base = idx * 4;
-      for (let lane = 0; lane < 4; lane++) {
+      const base = idx * 8;
+      for (let lane = 0; lane < 8; lane++) {
         const k = base + lane;
         const [stN, out] = stepArbBar(
           acfg,
@@ -491,7 +576,7 @@ export function benchArbTicks(ticks = 1000000) {
       }
     }
     const dt = Number(nowNs() - t0);
-    chunkNs.push(dt / ((end - offset) * 4));
+    chunkNs.push(dt / ((end - offset) * 8));
     offset = end;
   }
   const totalNs = Number(nowNs() - tAll0);

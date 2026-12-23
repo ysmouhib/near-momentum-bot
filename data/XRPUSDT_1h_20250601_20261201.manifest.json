@@ -1,0 +1,290 @@
+{
+  "symbol": "XRPUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "XRPUSDT-1h-2025-06.zip",
+      "sha256": "45067e46f6dbd885b03d59fb797407391c41910cc570ad23b90aa719d12742f8",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-07.zip",
+      "sha256": "9445599dbaad1ff2b1a102b18ec7a6a436b906f22f0ce2b32c2f7a8d1f3dd5ca",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-08.zip",
+      "sha256": "b2f06ce11bb56fcbe97de82ee0f21be58f41811589612fc7e42d82bd7f695197",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-09.zip",
+      "sha256": "6e7cc11c407faa368c2215b8f5adad29afe6bb70c33c74aa5b23bf50dcfb9d20",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-10.zip",
+      "sha256": "4645b87ae8b4a3ab7c936b4ead2748e3ce9e3961208d4e40fbba897f63e39560",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-11.zip",
+      "sha256": "a411aedae1fb7140ab043885223a890a35b3887ffdba85f34437cf26b83937b3",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-12.zip",
+      "sha256": "c1f7afa290b1e8c4ef3bc84a3d992d779e636ad69ac700dd24a0847d2f704a49",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-01.zip",
+      "sha256": "31af99c0ea11a3b6d7e062e7755ba3240ea1369d2fc1c0b30fcfe0ca7d68b1b8",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-02.zip",
+      "sha256": "7fd13cd45c932ae481142213d4035df0ccce048a6dfb2e306c146746540ee2fd",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-03.zip",
+      "sha256": "fb697b2abd451ed92c624c457b021fdd38f589e84428ab25dca337d41617aa72",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-04.zip",
+      "sha256": "a6e372008a5940aba04f5a8aa86b75163657180b276aca365f87c993c0930e32",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-05.zip",
+      "sha256": "03a0520e027df25a9aaba468d585799c30458fbfba7b0588f6f7b3cf7013312c",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-06.zip",
+      "sha256": "1a923423f6574df3a2cf51c2ef44847d7df6b5d1a5ca8857d5eef75692143a77",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-07.zip",
+      "sha256": "7517ae48bfaa5db2f61682a24124b3e4e74f8c39803355a226ec4959086dd2fd",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-08.zip",
+      "sha256": "15a0e4239d81c22496a2a4845d32d76d4e657a3250ce9286d1fa757cda821c90",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-09.zip",
+      "sha256": "fa67d293f03a74d5bb8eb9bb13b0f0b966e254c1d114ed75281d8bd21d242acb",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-10.zip",
+      "sha256": "0d0c48c597ea792803206b4aa489730b6337685b84e3c03dd6679932b0af3e72",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-11.zip",
+      "sha256": "4d49fc74f2da6ce7517fac5e5221e0aeb1d10af299265e21b6f407ca1d2c2697",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "XRPUSDT-1h-2025-06.zip",
+      "sha256": "fdc070996205a34c55c14eeed845d0bd1fe61df6fe88f4425de239e450410895",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-07.zip",
+      "sha256": "0ff42769eeadf4bc0980a5d4d9b072de8d67a2752ba90f90cf8d5f824ffcb6f2",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-08.zip",
+      "sha256": "7799b5fc05c2c545fb93f138a996e9668b620fb6a2efd8aeb02286c33729be0a",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-09.zip",
+      "sha256": "71b5dc897f0114388ac7abe9dbc9591179fdd2ccc51eac04cbb95956defa720a",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-10.zip",
+      "sha256": "f14f961a508616a7729228f99f493f4f33c60baee3dcc5fdde702e903a1ccb78",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-11.zip",
+      "sha256": "9d79ab1156dca1589557316f7657c898e0dfd20464b5eebdc71b65bd9a98f508",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2025-12.zip",
+      "sha256": "50eb3f3519bc4ebea682d886edc2eb61be66c399963fbc11605e1b96a67cee97",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-01.zip",
+      "sha256": "304aeb41cbe641e8e4d39d9c6b839dc372e07efdd49e5b14d9b62a5128f1deb8",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-02.zip",
+      "sha256": "bd95d4f6cb4988b981b3e6ae88d6a8ab4123364faf44d6e5ddd93956618d5564",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-03.zip",
+      "sha256": "916f1669dd934c78b9d94c655d9fe20e95ab355e11650f2aced3561efde05f1b",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-04.zip",
+      "sha256": "ab93b4954e1b531766ba46e4a079a06f767a40b16cc14a9f8f321ab80af19ae2",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-05.zip",
+      "sha256": "30273c8778fab32eff2cc1343b3f0fd1087005bca859786cffe4fe8169b4cd97",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-06.zip",
+      "sha256": "f26db58471a44843813bd757923e999a9d8d8b421fabb11292c015993795d2b6",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-07.zip",
+      "sha256": "9dbdf2f4b57be325d70455ac36cdf403cf8b90d56688bbe72e930fdf74b832de",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-08.zip",
+      "sha256": "387e1aa225a3984ac4add2764a9b948c0a255fb38c24b8714690d1d5dce4d48c",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-09.zip",
+      "sha256": "490701edf518fec0d78441d9bc6adcd92e62c837aca2f4e4e7d6ef37a6c9c68a",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-10.zip",
+      "sha256": "4bf9373e1045c019420a6b62409958bfd188e5e90b2a6beba430165036c8b3c6",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-1h-2026-11.zip",
+      "sha256": "770d3c0b5d4093f1e98097fa0d6d97b48e18819c4730f87e1c2129c567bd464b",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "XRPUSDT-fundingRate-2025-06.zip",
+      "sha256": "5bfb1683c2b8c738a0059ee02078706585b62c1e430685af76e3796a0ee58613",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-07.zip",
+      "sha256": "039ff5c8dab9d9f2633f1bd4d191e6a727d6d169d897b6cbcd7fc162ff374723",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-08.zip",
+      "sha256": "07a8182394836928094bb6b476fef9e8858e234d0ff05ef41114ff25bab923ba",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-09.zip",
+      "sha256": "1f09cb45eadb64731acaaae997167c54b76c3a08b367cd5acbd89f8562593ee3",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-10.zip",
+      "sha256": "3fc5b1bcac5579e6cc49e17457282c6bfb970932d2aefcbc0c896d660b81a939",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-11.zip",
+      "sha256": "22040d49b1cdce5337571f5641008a81f1374680226b7c7a5ae63d37dcc449fd",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2025-12.zip",
+      "sha256": "21c4a5933de28ec693fbe3a43d9ae4504b762e70e7cc0e0de4afd46104abe7f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-01.zip",
+      "sha256": "618977f8e0c4d048292fae038094ea9624c96debfbb1d2bd6463ffcdce2fcd2a",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-02.zip",
+      "sha256": "8d8be995b48b2085a8384d9e417bfeef2d213b35478baa88cbe5001d0497535d",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-03.zip",
+      "sha256": "e3399c2e5fd5c18a2716b26530bcedc7fb9ce8adb2641c0882c8ba6e0a336567",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-04.zip",
+      "sha256": "0e586915d578a977ad69482ddc52c11d9c2c1a767d3865078553b3e91fb7716a",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-05.zip",
+      "sha256": "f8c0c09953b112a7f5ac203a826811ead1ac43db8c075b17b2ca69e837828255",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-06.zip",
+      "sha256": "f5d1b51767ddc812c4608080adf54cfca0db7cba592d3e62d7416cd358a3ebde",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-07.zip",
+      "sha256": "c705d06f311e974474a74dc2c5f572c9180630930cf2d5dbaf08cfb7f3d1948c",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-08.zip",
+      "sha256": "7796d84350af4b2b162dd362c9d27cc79643578115f1cde3e333075085596d1c",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-09.zip",
+      "sha256": "f668315d6cd6da13cfcd5f83e4658dd4c1e9042e06f2277e804feb9d857da5b2",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-10.zip",
+      "sha256": "691329cecedeff54a3c771c0b17af2dd4fe8e5664684bd5f144b80d40a05159b",
+      "sha256_verified": true
+    },
+    {
+      "name": "XRPUSDT-fundingRate-2026-11.zip",
+      "sha256": "b916a371cc0171e37c36da8bfa670642474b6c3297664155345f34b6278fd1f3",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

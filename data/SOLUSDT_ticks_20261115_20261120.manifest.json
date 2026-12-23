@@ -1,0 +1,54 @@
+{
+  "symbol": "SOLUSDT",
+  "dates": [
+    "2026-11-15",
+    "2026-11-20"
+  ],
+  "tick_size": 0.01,
+  "total_ticks": 1233377,
+  "spot_ticks": 567130,
+  "perp_ticks": 666247,
+  "first_ts_ms": 1794700800040,
+  "last_ts_ms": 1795219199942,
+  "monotonic_ts": true,
+  "all_sha256_verified": true,
+  "days": [
+    {
+      "date": "2026-11-15",
+      "spot_ticks": 284163,
+      "perp_ticks": 333218,
+      "merged_ticks": 617381,
+      "mean_price": 70.994452
+    },
+    {
+      "date": "2026-11-20",
+      "spot_ticks": 282967,
+      "perp_ticks": 333029,
+      "merged_ticks": 615996,
+      "mean_price": 70.228763
+    }
+  ],
+  "files": [
+    {
+      "name": "spot_SOLUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "255f56263ca8f899fa656429f734443cd37c8036bd94d3785a768ce6344bf369",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_SOLUSDT-aggTrades-2026-11-15.zip",
+      "sha256": "027a368f06013607cfd7ec159f24d37afb2e9b1b82cb79e9863839d853b2a859",
+      "sha256_verified": true
+    },
+    {
+      "name": "spot_SOLUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "7a95fd797deddca05801a767d1e7eeb2275b896855c087ab8cd781e4d9c3c301",
+      "sha256_verified": true
+    },
+    {
+      "name": "um_SOLUSDT-aggTrades-2026-11-20.zip",
+      "sha256": "cd7344733eb090a0bddc9eb61918945f5b7eb2423fb7e03445caceaf89c0da84",
+      "sha256_verified": true
+    }
+  ],
+  "generated_utc": "2026-12-23T00:19:23.624790+00:00"
+}

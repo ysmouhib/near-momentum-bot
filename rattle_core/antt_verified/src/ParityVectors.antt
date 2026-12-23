@@ -4,10 +4,10 @@
 --   Rattle 4-Lane AVX2 SIMD == Python == Browser/Node V8 BigInt
 
 from Prim.Native.Nat use ℕ
-from std.Bool use false, true
+from std.Bool use cond, false, true
 from std.List use List, [], ◌∷◌
 from near_rattle_specs.Fees use
-  adverse_selection_bps, maker_expected_friction_bps,
+  adverse_selection_bps, glft_net_maker_friction_bps, maker_expected_friction_bps,
   select_exec_cost_bps, sqrt_impact_bps, taker_friction_bps
 from near_rattle_specs.Execution use gp_next_weight_bps, round_qty_floor
 from near_rattle_specs.Overlay use
@@ -16,12 +16,22 @@ from near_rattle_specs.Overlay use
 from near_rattle_specs.Accounting use ExecCfg, SimBar, SimState, StepOut, run_trace
 from near_rattle_specs.DeltaNeutral use dual_leg_wealth
 from near_rattle_specs.BasisOu use
+  bellman_next_target_bps, bellman_should_exit,
   ou_entry_threshold_bps, ou_exit_threshold_bps, ou_next_target_bps
 from near_rattle_specs.GlftQuotes use
   glft_ask_px, glft_bid_px, glft_half_spread_ticks, glft_reservation_px
 from near_rattle_specs.MarginSafety use
   ArbBar, ArbCfg, ArbState, ArbStepOut,
-  perp_equity_after_spike, perp_maint_margin_req, run_arb_trace
+  perp_equity_after_spike, perp_maint_margin_req, run_arb_trace,
+  uni_adj_equity_after_spike
+from near_rattle_specs.PortfolioAlloc use
+  alloc_knapsack_list, rotation_should_replace, sum_weights
+from near_rattle_specs.HfHawkes use
+  hawkes_decay_bps, hawkes_imbalance_centered
+from near_rattle_specs.HfQueue use
+  fifo_queue_step, gtx_bid_admitted
+from near_rattle_specs.HfDislocation use
+  hf_req_disloc_bps
 
 -- ============================================================================
 -- Retained Core Microstructure, GP Execution, Overlay & Trace Vectors (11)
@@ -179,3 +189,47 @@ arb_trace_bars =
 
 pub v_arb_trace_out : List ArbStepOut
 v_arb_trace_out = run_arb_trace default_arb_cfg init_arb_state arb_trace_bars
+
+-- ============================================================================
+-- New v3 Bellman Exit, GLFT Net Maker, Unified PM & Cross-Sectional Knapsack (6)
+-- ============================================================================
+
+pub v_glft_net_maker : ℕ
+v_glft_net_maker = glft_net_maker_friction_bps 2 3 2 2
+
+pub v_bellman_exit : ℕ
+v_bellman_exit = cond (bellman_should_exit 1 2 9998 9965 1) 1 0
+
+pub v_bellman_target : ℕ
+v_bellman_target = bellman_next_target_bps 0 3000 3000 28 21 2 10004 10001 9965 0
+
+pub v_uni_adj_eq : ℕ
+v_uni_adj_eq = uni_adj_equity_after_spike 1000000 900000 20000 8000
+
+pub v_rot_replace : ℕ
+v_rot_replace = cond (rotation_should_replace 12 31 6 6 4) 1 0
+
+pub v_knapsack_sum : ℕ
+v_knapsack_sum = sum_weights (alloc_knapsack_list 9000 3000 (4000 ∷ 3500 ∷ 2500 ∷ 3000 ∷ []))
+
+-- ============================================================================
+-- New v3 High-Frequency Hawkes, FIFO Queue, GTX Post-Only & Dislocation (6)
+-- ============================================================================
+
+pub v_hawkes_decay : ℕ
+v_hawkes_decay = hawkes_decay_bps 200 400
+
+pub v_hawkes_imb : ℕ
+v_hawkes_imb = hawkes_imbalance_centered 4500 1500 1000
+
+pub v_gtx_bid_ok : ℕ
+v_gtx_bid_ok = cond (gtx_bid_admitted 3027 3028) 1 0
+
+pub v_fifo_touch_blocked : ℕ
+v_fifo_touch_blocked = (fifo_queue_step 125000 500000 400000 0).0
+
+pub v_fifo_touch_partial : ℕ
+v_fifo_touch_partial = (fifo_queue_step 125000 500000 580000 0).0
+
+pub v_hf_req_disloc : ℕ
+v_hf_req_disloc = hf_req_disloc_bps 20 15 35

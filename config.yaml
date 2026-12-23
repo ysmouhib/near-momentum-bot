@@ -5,29 +5,45 @@ symbol: NEARUSDT
 context_symbols:
   - BTCUSDT
   - ETHUSDT
+  - BNBUSDT
   - SOLUSDT
+  - XRPUSDT
+  - DOGEUSDT
+  - ADAUSDT
+  - AVAXUSDT
+  - LINKUSDT
 interval: 1h
 bar_minutes: 60
 paper_trading: true
 mode: delta_neutral_ou_glft   # delta_neutral_ou_glft | basis_carry | spot_long_flat
 
 basis_arb:
-  ou_window_bars: 168          # Causal 7-day rolling AR(1)/OU estimation window (1h bars)
-  funding_ema_events: 9        # Causal EWMA over last 9 discrete 8h funding settlements (3 days)
+  ou_window_bars: 168          # Causal 7-day rolling AR(1)/OU estimation window (1h physical hours)
+  fast_basis_halflife_hours: 3.0 # Causal two-scale EWMA de-noising filter (physical hours, 1h & 1m invariant)
+  funding_ema_events: 6        # Fast causal EWMA over last 6 discrete 8h funding settlements (2 days)
+  funding_slow_events: 27      # Structural slow EWMA over 27 settlements (9 days)
+  hazard_window_events: 45     # Bayesian Beta-Geometric flip-hazard survival window (15 days)
   max_horizon_hours: 48.0      # Cap expected basis mean-reversion horizon
   entry_z: 0.65                # z * sigma_OU entry hurdle above dual-leg round-trip friction
-  hysteresis_bps: 22           # Full Leung-Li hysteresis band: hold until expected carry drops near 0-4 bps
-  safety_margin_bps: 4         # Extra friction safety cushion proved in BasisOu.antt
-  min_funding_bps: 0.0         # Require non-negative causal 8h funding rate (bps) to admit new entry
-  hostile_funding_bps: -1.0    # Sustained negative funding threshold triggering clean unwind
-  per_asset_cap_bps: 4500      # 45% single-asset cap in 4-asset cross-sectional portfolio
-  total_gross_cap_bps: 9000    # 90% gross hedged pair cap (leaves 10% liquid reserve)
-  trade_rate_bps: 10000        # Clean single-step entry/exit (OU hysteresis itself prevents chattering)
+  hysteresis_bps: 22           # Retained for v2 baseline parity
+  exit_carry_floor_bps: 2      # Sunk-cost Bellman continuation exit floor (decoupled from entry_z/safety)
+  rot_margin_bps: 4            # Anti-churn 4-leg cross-sectional rotation margin proved in PortfolioAlloc.antt
+  safety_margin_bps: 3         # Extra friction safety cushion proved in BasisOu.antt
+  min_funding_bps: 0.10        # Require strictly positive causal 8h funding rate (bps) to admit new entry
+  hostile_funding_bps: -0.35   # Sustained negative funding threshold triggering clean unwind (overrides settle lock)
+  per_asset_cap_bps: 4500      # 45% single-asset cap in segregated 50/50 mode
+  total_gross_cap_bps: 9000    # 90% gross hedged pair cap (leaves 10% liquid cash reserve)
+  portfolio_per_asset_cap_bps: 3000  # 30% single-asset cap in 10-asset dynamic Unified PM portfolio (>=3 assets)
+  portfolio_total_budget_bps: 9000   # 90% total hedged notional budget in Unified PM (0 borrowed Spot cash!)
+  margin_mode: unified_pm      # unified_pm (proved +100% spike solvent w/ 20% haircut) | segregated_50_50
+  spot_collateral_ratio_bps: 8000    # Conservative 80% Spot collateral value (20% stress haircut)
+  exec_assumption: dual_maker  # dual_maker | maker_spot_taker_perp | dual_taker
+  trade_rate_bps: 10000        # Clean single-step entry/exit (Bellman continuation prevents chattering)
   band_bps: 0                  # Allow full unwind to exact 0 bps on exit trigger
   max_passive_urgency_bps: 6500
-  perp_collateral_share: 0.50  # 50/50 Spot / Perp collateral split (<= 1x perp leverage, +90% spike immune!)
+  perp_collateral_share: 0.50  # 50/50 Spot / Perp split for segregated baseline (<= 1x perp leverage)
   mmr_bps: 500                 # Conservative 5% maintenance margin assumption
-  max_spike_mult_bps: 18000    # Emergency deleverage guard at +80% intrabar spike
+  max_spike_mult_bps: 19000    # Emergency deleverage guard (+90% seg / +100% unified PM proved)
 
 glft:
   gamma_risk: 0.15             # GLFT inventory risk aversion

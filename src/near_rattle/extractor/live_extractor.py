@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import sqlite3
 import time
 from pathlib import Path
@@ -90,8 +91,9 @@ def _fetch_l2_depth(symbol: str, limit: int = 20, perp: bool = False) -> tuple[l
     return bids, asks
 
 
-def _fetch_agg_trades(symbol: str, limit: int = 500) -> dict[str, float | int]:
-    r = requests.get(f"{SPOT_API}/aggTrades", params={"symbol": symbol, "limit": limit}, timeout=15)
+def _fetch_agg_trades(symbol: str, limit: int = 500, perp: bool = False) -> dict[str, Any]:
+    base = FAPI_URL if perp else SPOT_API
+    r = requests.get(f"{base}/aggTrades", params={"symbol": symbol, "limit": limit}, timeout=15)
     r.raise_for_status()
     trades = r.json()
     buy_usd = 0.0
@@ -111,6 +113,74 @@ def _fetch_agg_trades(symbol: str, limit: int = 500) -> dict[str, float | int]:
         "sell_volume_usd": round(sell_usd, 2),
         "trade_ofi": round(ofi, 4),
         "trade_vpin": round(vpin_inst, 4),
+        "raw_trades": trades,
+    }
+
+
+def _compute_live_hawkes_and_hedge_ticket(
+    spot_trades: list[dict[str, Any]],
+    perp_trades: list[dict[str, Any]],
+    dual_book: dict[str, Any],
+    symbol: str,
+    tau_ms: int = 400,
+    tox_thresh_bps: int = 3500,
+) -> dict[str, Any]:
+    """Compute live pure-integer Taylor-Padé Hawkes intensities & HedgeTicket Perp GTX quotes."""
+    from .. import hf_engine
+
+    tsize = hf_engine.TICK_SIZES.get(symbol.upper(), 0.001)
+    inv_t = 1.0 / tsize
+
+    def _run_hawkes(tr_list: list[dict[str, Any]]) -> tuple[int, int, int]:
+        lb = 0
+        ls = 0
+        last_t = None
+        for tr in tr_list:
+            t_ms = int(tr.get("T", 0))
+            if t_ms > 10**14:
+                t_ms //= 1000
+            dt_ms = (t_ms - last_t) if (last_t is not None and t_ms > last_t) else 0
+            last_t = t_ms
+            px_t = max(1, int(round(float(tr["p"]) * inv_t)))
+            q_ml = max(1, int(round(float(tr["q"]) * 1000.0)))
+            jump = kernel_py.isqrt_u64(min(1_000_000_000_000, px_t * q_ml))
+            ibm = bool(tr.get("m"))
+            lb = kernel_py.hawkes_step_intensity(lb, dt_ms, tau_ms, 0 if ibm else jump)
+            ls = kernel_py.hawkes_step_intensity(ls, dt_ms, tau_ms, jump if ibm else 0)
+        imb = kernel_py.hawkes_imbalance_centered(lb, ls, 15_000)
+        return lb, ls, imb
+
+    slb, sls, simb = _run_hawkes(spot_trades)
+    plb, pls, pimb = _run_hawkes(perp_trades)
+    tox_ask = kernel_py.hawkes_toxic_cancel_ask(simb, tox_thresh_bps)
+    tox_bid = kernel_py.hawkes_toxic_cancel_bid(simb, tox_thresh_bps)
+
+    s_mid = float(dual_book.get("spot_mid") or 1.0)
+    p_mid = float(dual_book.get("perp_mid") or s_mid)
+    req_disloc_tbps = kernel_py.hf_req_disloc_bps(0, 15, 35)
+    perp_bid_t = max(1, int(math.floor((p_mid * (1.0 - req_disloc_tbps / 100_000.0)) * inv_t)))
+    perp_ask_t = max(perp_bid_t + 1, int(math.ceil((p_mid * (1.0 + req_disloc_tbps / 100_000.0)) * inv_t)))
+    mkt_pb = max(1, int(round(p_mid * inv_t)))
+    mkt_pa = mkt_pb + 1
+
+    return {
+        "tau_ms": tau_ms,
+        "tox_thresh_bps": tox_thresh_bps,
+        "spot_buy_intensity": slb,
+        "spot_sell_intensity": sls,
+        "spot_imbalance_bps": simb,
+        "spot_imbalance_signed": round((simb - 10_000) / 10_000.0, 4),
+        "perp_buy_intensity": plb,
+        "perp_sell_intensity": pls,
+        "perp_imbalance_signed": round((pimb - 10_000) / 10_000.0, 4),
+        "shield_cancel_ask": bool(tox_ask),
+        "shield_cancel_bid": bool(tox_bid),
+        "shield_status": "CANCEL_ASK" if tox_ask else ("CANCEL_BID" if tox_bid else "QUOTING_BOTH"),
+        "req_disloc_bps": round(req_disloc_tbps / 10.0, 2),
+        "gtx_perp_bid": round(perp_bid_t * tsize, 6),
+        "gtx_perp_ask": round(perp_ask_t * tsize, 6),
+        "gtx_bid_admitted": bool(kernel_py.gtx_bid_admitted(perp_bid_t, mkt_pa)),
+        "gtx_ask_admitted": bool(kernel_py.gtx_ask_admitted(perp_ask_t, mkt_pb)),
     }
 
 
@@ -168,8 +238,19 @@ def capture_live_snapshot(cfg, current_weight_bps: int = 0, persist: bool = True
     book = fees_mod.compute_empirical_book_walk(spot_bids, spot_asks, BOOK_TIERS_USD)
     dual_book = glft_mm.compute_dual_book_basis_curve(spot_bids, spot_asks, perp_bids, perp_asks, BOOK_TIERS_USD)
 
-    # 2. Live aggTrades tape & Perpetual funding
-    tape = _fetch_agg_trades(sym, limit=500)
+    # 2. Live Spot + Perp aggTrades tape, Hawkes toxicity shield & Perpetual funding
+    tape_full = _fetch_agg_trades(sym, limit=500, perp=False)
+    try:
+        perp_tape_full = _fetch_agg_trades(sym, limit=500, perp=True)
+    except Exception:
+        perp_tape_full = {"raw_trades": []}
+    tape = {k: v for k, v in tape_full.items() if k != "raw_trades"}
+    hawkes_live = _compute_live_hawkes_and_hedge_ticket(
+        tape_full.get("raw_trades", []),
+        perp_tape_full.get("raw_trades", []),
+        dual_book,
+        sym,
+    )
     perp = _fetch_perp_funding(sym)
 
     # 3. Closed hourly Spot + Perp klines for causal OU basis estimation
@@ -249,14 +330,20 @@ def capture_live_snapshot(cfg, current_weight_bps: int = 0, persist: bool = True
     else:
         action = "DUAL_TAKER_EXECUTE"
 
-    # Margin safety cushion at 50/50 Spot/Perp collateral split
+    # Margin safety cushion: BOTH Segregated 50/50 (+90% spike) AND Unified Portfolio Margin (+100% spike w/ 20% haircut)
+    tot_cap = int(round(cfg.fees.account_notional_usd))
     half_cap = int(round(cfg.fees.account_notional_usd * cfg.basis_arb.perp_collateral_share))
     eq_after_90 = kernel_py.perp_equity_after_spike(half_cap, half_cap, 19_000)
     req_after_90 = kernel_py.perp_maint_margin_req(half_cap, 19_000, cfg.basis_arb.mmr_bps)
 
-    # 4. Cross-sectional 4-asset carry scanner (NEAR, BTC, ETH, SOL)
+    uni_hedged = (tot_cap * min(9000, cfg.basis_arb.portfolio_total_budget_bps)) // kernel_py.BPS_SCALE
+    uni_adj_100 = kernel_py.uni_adj_equity_after_spike(tot_cap, uni_hedged, 20_000, cfg.basis_arb.spot_collateral_ratio_bps)
+    uni_req_100 = kernel_py.perp_maint_margin_req(uni_hedged, 20_000, cfg.basis_arb.mmr_bps)
+
+    # 4. Cross-sectional 10-asset carry scanner
     scanner: list[dict[str, Any]] = []
-    for c_sym in (sym, *cfg.context_symbols):
+    seen_syms: list[str] = [sym] + [s for s in cfg.context_symbols if s != sym]
+    for c_sym in seen_syms:
         try:
             cp = perp if c_sym == sym else _fetch_perp_funding(c_sym)
             scanner.append({
@@ -282,6 +369,7 @@ def capture_live_snapshot(cfg, current_weight_bps: int = 0, persist: bool = True
         "perp_bids_top10": [[p, q] for p, q in perp_bids[:10]],
         "perp_asks_top10": [[p, q] for p, q in perp_asks[:10]],
         "trade_tape": tape,
+        "hawkes_hf": hawkes_live,
         "perpetual": {k: v for k, v in perp.items() if k != "recent_funding_rates"},
         "ou_basis": {
             **ou_live,
@@ -299,6 +387,11 @@ def capture_live_snapshot(cfg, current_weight_bps: int = 0, persist: bool = True
             "maint_req_90pct_spike_usd": req_after_90,
             "solvent_under_90pct_spike": bool(eq_after_90 > req_after_90),
             "liquidation_spike_distance_pct": 95.0,
+            "unified_pm_hedged_usd": uni_hedged,
+            "unified_pm_spot_ratio_bps": cfg.basis_arb.spot_collateral_ratio_bps,
+            "unified_pm_adj_eq_100pct_spike_usd": uni_adj_100,
+            "unified_pm_maint_req_100pct_spike_usd": uni_req_100,
+            "solvent_under_100pct_spike_unified_pm": bool(uni_adj_100 > uni_req_100),
         },
         "indicators": {
             "last_closed_bar_ts": int(ts_tail[-1]),

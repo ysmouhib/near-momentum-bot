@@ -82,15 +82,15 @@ def test_six_engine_bit_exact_parity_and_dual_kernel():
     assert chk["ok"] is True, f"AnTT check failed: {chk}"
     assert chk["holes"] == 0
     assert chk["axioms"] == 0
-    assert chk["theorem_count"] >= 50
+    assert chk["theorem_count"] == 88
     assert dual["ok"] is True, f"antt-core --kernel both failed: {dual}"
-    assert dual["oantt_modules"] >= 100
+    assert dual["oantt_modules"] >= 115
 
     rattle_vecs = _get_rattle_native_vectors()
     py_vecs = kernel_py.compute_parity_vectors()
     js_vecs = _get_js_vectors()
 
-    assert len(antt_vecs) == 22
+    assert len(antt_vecs) == 34
     assert antt_vecs == rattle_vecs, f"AnTT != Rattle Native:\n{antt_vecs}\nvs\n{rattle_vecs}"
     assert py_vecs == rattle_vecs, f"Python != Rattle Native:\n{py_vecs}\nvs\n{rattle_vecs}"
     assert js_vecs == py_vecs, f"Browser JS != Python:\n{js_vecs}\nvs\n{py_vecs}"
@@ -137,7 +137,8 @@ def test_native_rattle_arb_batch_and_5runtime_checksum_parity():
     )
     js_res = json.loads(js_proc.stdout.strip())
     assert native["avx2_enabled"] is True
+    assert len(native["variants"]) == 4
     assert py_res["checksum"] == native["checksum"] == js_res["checksum"]
 
     dis = rattle_transpile.audit_avx2_disasm()
-    assert dis["avx2_ymm_instruction_count"] >= 40
+    assert dis["avx2_ymm_instruction_count"] >= 120

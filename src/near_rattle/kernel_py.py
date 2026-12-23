@@ -22,6 +22,7 @@ from pathlib import Path
 
 BPS_SCALE = 10_000
 EQ_SCALE = 1_000_000
+NANO_EQ_SCALE = 1_000_000_000
 BPS_SQ = 100_000_000
 INV_ZERO = 10_000
 MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -175,6 +176,14 @@ def adverse_selection_bps(adv_coeff_bps: int, toxicity_bps: int) -> int:
 
 def maker_expected_friction_bps(maker_fee: int, adv_sel: int, miss_penalty: int) -> int:
     return maker_fee + adv_sel + miss_penalty
+
+
+def glft_net_maker_friction_bps(maker_fee: int, adv_sel: int, miss_pen: int, spread_cap: int) -> int:
+    return maker_fee + max(0, (adv_sel + miss_pen) - spread_cap)
+
+
+def asymmetric_legged_cost_bps(spot_maker: int, perp_taker: int) -> int:
+    return spot_maker + perp_taker
 
 
 def choose_exec_mode(urgency: int, max_passive: int, maker_bps: int, taker_bps: int) -> int:
@@ -505,10 +514,145 @@ def run_arb_trace(cfg: ArbCfg, st: ArbState, bars: list[ArbBar]) -> list[ArbStep
     return out
 
 
+# ============================================================================
+# v3 Bellman Continuation, Unified Portfolio Margin, Knapsack & HF Microstructure
+# ============================================================================
+
+
+def bellman_should_exit(
+    expected_edge_bps: int,
+    exit_floor_bps: int,
+    fund_offset: int,
+    unwind_fund_floor: int,
+    pre_settle_lock: int,
+) -> bool:
+    return fund_offset <= unwind_fund_floor or (pre_settle_lock == 0 and expected_edge_bps <= exit_floor_bps)
+
+
+def bellman_next_target_bps(
+    cur_w: int,
+    target_w: int,
+    max_w: int,
+    expected_edge_bps: int,
+    entry_t: int,
+    exit_floor: int,
+    fund_offset: int,
+    min_fund_offset: int,
+    unwind_fund_floor: int,
+    pre_settle_lock: int,
+) -> int:
+    cw = min(cur_w, max_w)
+    tw = min(target_w, max_w)
+    if bellman_should_exit(expected_edge_bps, exit_floor, fund_offset, unwind_fund_floor, pre_settle_lock):
+        return 0
+    if ou_should_enter(expected_edge_bps, entry_t, fund_offset, min_fund_offset):
+        return tw
+    return cw
+
+
+def uni_haircut_loss(hedged_notional: int, price_mult_bps: int, c_spot_bps: int) -> int:
+    hc = max(0, BPS_SCALE - c_spot_bps)
+    return (hedged_notional * price_mult_bps * hc) // BPS_SQ
+
+
+def uni_adj_equity_after_spike(equity: int, hedged_notional: int, price_mult_bps: int, c_spot_bps: int) -> int:
+    return max(0, equity - uni_haircut_loss(hedged_notional, price_mult_bps, c_spot_bps))
+
+
+def apply_bar_mtm_exact(
+    eq_nano: int, w_next: int, turn: int, exec_cost_bps: int, ret_offset: int, fund_offset: int
+) -> int:
+    return apply_bar_mtm(eq_nano, w_next, turn, exec_cost_bps, ret_offset, fund_offset)
+
+
+def rotation_should_replace(
+    incumbent_edge: int, challenger_edge: int, exit_cost_a: int, entry_cost_b: int, rot_margin_bps: int
+) -> bool:
+    return (incumbent_edge + exit_cost_a + entry_cost_b + rot_margin_bps) <= challenger_edge
+
+
+def alloc_cap_step(rem_budget: int, desired_w: int, per_asset_cap: int) -> tuple[int, int]:
+    w = min(rem_budget, min(desired_w, per_asset_cap))
+    return (w, rem_budget - w)
+
+
+def alloc_knapsack_list(rem_budget: int, per_asset_cap: int, desired: list[int]) -> list[int]:
+    rem = rem_budget
+    out: list[int] = []
+    for d in desired:
+        w, rem = alloc_cap_step(rem, d, per_asset_cap)
+        out.append(w)
+    return out
+
+
+def hawkes_decay_bps(dt_ms: int, tau_ms: int) -> int:
+    num = 2 * tau_ms * tau_ms
+    denom = num + 2 * tau_ms * dt_ms + dt_ms * dt_ms
+    if denom <= 0:
+        return BPS_SCALE
+    return (BPS_SCALE * num) // denom
+
+
+def hawkes_step_intensity(prev_lam: int, dt_ms: int, tau_ms: int, jump_imp: int) -> int:
+    return (prev_lam * hawkes_decay_bps(dt_ms, tau_ms)) // BPS_SCALE + jump_imp
+
+
+def hawkes_imbalance_centered(buy_lam: int, sell_lam: int, eps: int) -> int:
+    tot = buy_lam + sell_lam + eps
+    if tot <= 0:
+        return BPS_SCALE
+    up = (buy_lam * BPS_SCALE) // tot
+    dn = (sell_lam * BPS_SCALE) // tot
+    return max(0, BPS_SCALE + up - dn)
+
+
+def hawkes_toxic_cancel_ask(imb_centered: int, tox_thresh_bps: int) -> bool:
+    return (BPS_SCALE + tox_thresh_bps) <= imb_centered
+
+
+def hawkes_toxic_cancel_bid(imb_centered: int, tox_thresh_bps: int) -> bool:
+    return imb_centered <= max(0, BPS_SCALE - tox_thresh_bps)
+
+
+def gtx_bid_admitted(bid_ticks: int, mkt_ask_ticks: int) -> bool:
+    return (bid_ticks + 1) <= mkt_ask_ticks
+
+
+def gtx_ask_admitted(ask_ticks: int, mkt_bid_ticks: int) -> bool:
+    return (mkt_bid_ticks + 1) <= ask_ticks
+
+
+def fifo_queue_step(order_lots: int, q_ahead: int, trade_lots: int, is_through: int) -> tuple[int, int]:
+    if is_through >= 1:
+        return (min(order_lots, trade_lots), q_ahead)
+    return (min(order_lots, max(0, trade_lots - q_ahead)), max(0, q_ahead - trade_lots))
+
+
+def quote_preserve_priority(cur_on: int, cur_ticks: int, new_ticks: int, toxic_cancel: int) -> bool:
+    return cur_on >= 1 and toxic_cancel == 0 and cur_ticks == new_ticks
+
+
+def hf_req_disloc_bps(dual_fee_bps: int, lat_guard_bps: int, base_edge_bps: int) -> int:
+    return max(dual_fee_bps + lat_guard_bps, base_edge_bps)
+
+
+def hf_add_lots_capped(cur_lots: int, max_lots: int, lot_size: int) -> int:
+    return min(lot_size, max(0, max_lots - cur_lots))
+
+
+def hf_red_lots_capped(cur_lots: int, lot_size: int) -> int:
+    return min(lot_size, cur_lots)
+
+
+def hf_apply_fill_lots(cur_lots: int, max_lots: int, add_fill: int, red_fill: int) -> int:
+    up = min(max_lots, cur_lots + add_fill)
+    return up - min(up, red_fill)
+
+
 def bench_arb_ticks(n_ticks: int = 100_000) -> dict[str, object]:
-    """Deterministic xorshift64* benchmark identical to `main.rt --mode bench` (0-diff FNV-1a checksum!)."""
-    n_ticks = (n_ticks // 4) * 4
-    n_steps = n_ticks // 4
+    """Deterministic xorshift64* 8-asset benchmark identical to `main.rt --mode bench` (0-diff FNV-1a!)."""
+    n_ticks = (n_ticks // 8) * 8
+    n_steps = n_ticks // 8
     cfg = ArbCfg()
     rng = 0x9E3779B97F4A7C15
 
@@ -548,10 +692,10 @@ def bench_arb_ticks(n_ticks: int = 100_000) -> dict[str, object]:
         sfos[i] = 9970 + ((r2 >> 18) % 40)
         sps[i] = 18_400 if ((r2 >> 30) % 512 == 0) else (10_000 + ((r2 >> 36) % 300))
 
-    eq = [EQ_SCALE, EQ_SCALE, EQ_SCALE, EQ_SCALE]
-    wt = [0, 0, 0, 0]
+    eq = [EQ_SCALE] * 8
+    wt = [0] * 8
     h = 0xCBF29CE484222325
-    chunk_steps = max(1, min(250, n_steps))
+    chunk_steps = max(1, min(125, n_steps))
     chunk_ns: list[float] = []
 
     t_all0 = time.perf_counter_ns()
@@ -560,8 +704,8 @@ def bench_arb_ticks(n_ticks: int = 100_000) -> dict[str, object]:
         end = min(n_steps, offset + chunk_steps)
         t0 = time.perf_counter_ns()
         for idx in range(offset, end):
-            base = idx * 4
-            for lane in range(4):
+            base = idx * 8
+            for lane in range(8):
                 k = base + lane
                 st = ArbState(equity=eq[lane], weight_bps=wt[lane], perp_margin_bps=5000)
                 bar = ArbBar(
@@ -581,7 +725,7 @@ def bench_arb_ticks(n_ticks: int = 100_000) -> dict[str, object]:
                 ) & MASK64
                 h = ((h ^ mix) * 0x100000001B3) & MASK64
         dt = time.perf_counter_ns() - t0
-        chunk_ns.append(dt / float((end - offset) * 4))
+        chunk_ns.append(dt / float((end - offset) * 8))
         offset = end
 
     total_ns = time.perf_counter_ns() - t_all0
@@ -675,6 +819,18 @@ def compute_parity_vectors() -> dict[str, object]:
         "v_margin_eq_80pct_spike": v_margin_eq_80pct_spike,
         "v_margin_req_80pct_spike": v_margin_req_80pct_spike,
         "v_arb_trace_out": arb_trace,
+        "v_glft_net_maker": glft_net_maker_friction_bps(2, 3, 2, 2),
+        "v_bellman_exit": 1 if bellman_should_exit(1, 2, 9998, 9965, 1) else 0,
+        "v_bellman_target": bellman_next_target_bps(0, 3000, 3000, 28, 21, 2, 10004, 10001, 9965, 0),
+        "v_uni_adj_eq": uni_adj_equity_after_spike(1_000_000, 900_000, 20_000, 8_000),
+        "v_rot_replace": 1 if rotation_should_replace(12, 31, 6, 6, 4) else 0,
+        "v_knapsack_sum": sum(alloc_knapsack_list(9000, 3000, [4000, 3500, 2500, 3000])),
+        "v_hawkes_decay": hawkes_decay_bps(200, 400),
+        "v_hawkes_imb": hawkes_imbalance_centered(4500, 1500, 1000),
+        "v_gtx_bid_ok": 1 if gtx_bid_admitted(3027, 3028) else 0,
+        "v_fifo_touch_blocked": fifo_queue_step(125_000, 500_000, 400_000, 0)[0],
+        "v_fifo_touch_partial": fifo_queue_step(125_000, 500_000, 580_000, 0)[0],
+        "v_hf_req_disloc": hf_req_disloc_bps(20, 15, 35),
     }
 
 

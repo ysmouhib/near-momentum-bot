@@ -1,0 +1,290 @@
+{
+  "symbol": "LINKUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "LINKUSDT-1h-2025-06.zip",
+      "sha256": "a35a349d477a4a5a97408b778b856fb648cfb464fd97f7f952cdd688e44e7fce",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-07.zip",
+      "sha256": "2941b47fba2bbe3e0037c9b5d18eb533d68a8afe0bb9b8a694a2aae5b3667dbe",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-08.zip",
+      "sha256": "508f07182a223446d51ef6b0eba5a900f8994cf6b9e229ebd1448022ed12d908",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-09.zip",
+      "sha256": "a4905ef32106ced5672a57d0ac3f39a214b19cfa3cdc3b14b81f7125ae8b1fdc",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-10.zip",
+      "sha256": "bdd75eafc2d8227447684808526c0a000ccdacf692b7878059989280e3a180cd",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-11.zip",
+      "sha256": "37dc85162deab1937365e23620d9e667f3e6e015293d5e5b5916fe5ba60fb51b",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-12.zip",
+      "sha256": "6f765d386af02310046113a24b7c5d42096f8a23175fc97b41afda8cc6ce394b",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-01.zip",
+      "sha256": "ad831a83d13ab26ea717575c826046712ac105d9468ac76c91d9e0dec74e4f4e",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-02.zip",
+      "sha256": "1cc7ceee84ab77d025cec91704d50b5ca6df9824ad88478ec1b28426bbd12c19",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-03.zip",
+      "sha256": "83f9d351208b709d4d9549d0c42b6b35e94c8437b8c8e187298c6f806cd48035",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-04.zip",
+      "sha256": "818f16b5bbc12385752cf58d087f86ec8fc428bedbc92e27c9832642bff25c2f",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-05.zip",
+      "sha256": "0534ec30207efdb505d706f121d955d8af7da21afed9ae7d695cda7e7deea6f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-06.zip",
+      "sha256": "721a4a6ec6d483e744bb4ee9ae15c707a40a7302745bde76d30cf92832681090",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-07.zip",
+      "sha256": "fb305b15d2c180d3046c77a101ad89d5e6c139557fa2f5deb8824d3cadb2ea8c",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-08.zip",
+      "sha256": "b41a1fd47dd5b11cbb5c163e35edd63b77af2635f3f948939b7533dcc49f8077",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-09.zip",
+      "sha256": "3300d4a09247514a4dce5b551d38237625fec29c876a1ba8a96cb38198da7497",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-10.zip",
+      "sha256": "fec2c60bd81be2dcbb04888dc8876e4857ecb124816e76557c0534549935ed41",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-11.zip",
+      "sha256": "1944b509fe3d1009c8b17c9320fabb08085a4b56214bec1c90a5c568369ff27d",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "LINKUSDT-1h-2025-06.zip",
+      "sha256": "e5db5f3c3586190e79f3a07d2de9128ae8f8a8b57e2fd7cf0fdd275954c89f24",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-07.zip",
+      "sha256": "cc46f354c454f6a605d6ba46e297101c3a76c0b3bd3715b9fd0baf3f09a1bef7",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-08.zip",
+      "sha256": "c1fc858b4e8e66b23a44de8fc1425c011a0f7d5ea3de6ce4a353e449d151663d",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-09.zip",
+      "sha256": "a2446b829ed50ee36fcc9dcb8ec7f3f13020780038fba463e4b3c4886f7a50e9",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-10.zip",
+      "sha256": "14405bb15e83736a3f6dd7002d9c004e7e4ac995048c0a255a3b353ccbf15143",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-11.zip",
+      "sha256": "7f742dc542fd1a44c939c280a930a60d6cd09f80ecda663b0a4d68a6d78dbffc",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2025-12.zip",
+      "sha256": "c3cce27fef03ab32877eb50b16b5f9e6c1f8cad851d3fc8b8d595acab489c6aa",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-01.zip",
+      "sha256": "b7265a8b978b0711cf3052c3636a3a860e4110a6f5b1e3bad860ef0867dbf8a6",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-02.zip",
+      "sha256": "1fe8d004e6727b305ea2065b0f6e91041fcd0b23b77d7559d23bf6bf6b91eca1",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-03.zip",
+      "sha256": "c9ea03089caab7774d455df3a85c99b14b6e11af7b280c84ca380ac48ca52c46",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-04.zip",
+      "sha256": "10c78e9a5dd554125dad89aeb5066a89b42d2895a107921450d5b25e2f5a53a9",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-05.zip",
+      "sha256": "fece4fba9d49887f6e87063cc24b5ee7bf5aab2d19b347e21b8588323c72e2a5",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-06.zip",
+      "sha256": "1959745f56af66b7c9b6977c213fb828568b766b910d3798ffc3096bf5f00af2",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-07.zip",
+      "sha256": "627adcc5610e00deae964e78a60486c273eeb1d821b6124e31f919369925f71e",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-08.zip",
+      "sha256": "dbc869b6098dcd781b959a2fc36c56ef31ed718f5b2019765b886a0d434464f3",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-09.zip",
+      "sha256": "d8fa671d4a22ac66ffbbc4f79c598b679bc7ac9a735bd15278b55738625f666d",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-10.zip",
+      "sha256": "70250c0c68ce300e631f4f5115275822b093cd9b32716d234538de92268a9b91",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-1h-2026-11.zip",
+      "sha256": "3e3fd82158919e6ea35e5c1b686848d50183fc3cafa622b7d163cd543f20a0e7",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "LINKUSDT-fundingRate-2025-06.zip",
+      "sha256": "cbdf6273e84d457b4915139e41a278629cbdfc02855e290b6d9ff34218eb36a5",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-07.zip",
+      "sha256": "56651da01247f19d5e63e6c40f8835934735e60915587068e325f2859101b7e4",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-08.zip",
+      "sha256": "3fd351cfdd3aa11d1e280740f56a0a244112862fb3a583d7600d658339060f53",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-09.zip",
+      "sha256": "5b90724992ead316299b755ec6ff59e70adb6a61dbfa93b58942470a7cf091df",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-10.zip",
+      "sha256": "b13c0df55c83c64e2a8416bd059140f2fbbea0b3b73da9461abbded358c81160",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-11.zip",
+      "sha256": "a964d712cdfecb1efeadaab133468d8658be24c420f3b91b91a51d183281fb19",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2025-12.zip",
+      "sha256": "728b6a16940b6189bb1aa97f636160e9b66b4289a8cc1296cefc802e0d0ed098",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-01.zip",
+      "sha256": "01e4199765b3954d6a110f498ba4dfc015b0e7f92e4b6985cbec9a56b752d66e",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-02.zip",
+      "sha256": "1db75bdf9189111e79c0c4e9df854bb716c14c9609462c054c8046d1e03542f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-03.zip",
+      "sha256": "f9f7bf447ea91651ae9a5f28feb1275c97445d912a958cb8f999847996411262",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-04.zip",
+      "sha256": "ff4c11fa47f8a0268f4194e51712a3bc4bb5672d3b1f54860e5d929114a4bf20",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-05.zip",
+      "sha256": "06536cdd66211e1a25629a54d489493aaab6b3613b9d2207a65af44a3826da1b",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-06.zip",
+      "sha256": "33654b89221e8e9c544632cdee76e38c3eedf40aa2c1536ead56e849781e8d07",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-07.zip",
+      "sha256": "42f06dfc2f6ab34dda1a7ae739d978b11b05384e098be9d556abf9015414ba9f",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-08.zip",
+      "sha256": "45134ee1041a243a361107c70d558b553c0919ee4f524c87364f4529f6971667",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-09.zip",
+      "sha256": "9b171146a071a8223ccd8082927af5b8076b70deab0b95a80a249c0941cc5eb5",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-10.zip",
+      "sha256": "5565da0580cbcd81257e6e276f5defbd600d598ba063c959aa3083e8ab57d0fb",
+      "sha256_verified": true
+    },
+    {
+      "name": "LINKUSDT-fundingRate-2026-11.zip",
+      "sha256": "4ad3d65fcef64eafc2360dc4f3dd12001233cd69987cce96771ae90838cdf17e",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

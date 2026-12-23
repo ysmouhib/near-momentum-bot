@@ -14,6 +14,8 @@ state/
 # Downloaded market data & sqlite telemetry
 data/*.csv
 data/*.npz
+data/*.bin
+data/.cache/
 data/*.sqlite
 data/*.sqlite-wal
 data/*.sqlite-shm

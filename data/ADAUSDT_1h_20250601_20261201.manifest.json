@@ -1,0 +1,290 @@
+{
+  "symbol": "ADAUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "ADAUSDT-1h-2025-06.zip",
+      "sha256": "a4b9024bc0cb87c5394c7decacedd2743a1d0e2296d883104c1acd86d817f017",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-07.zip",
+      "sha256": "ea434286086281a07ac91224b0f75404dd4439b04478c907e90af8518b0e99c6",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-08.zip",
+      "sha256": "7b718b4a55a42d847367876eca41388ad092435810dc375b8696b2daf2d32530",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-09.zip",
+      "sha256": "fd58a8bca16afb11a619822864ca3832b4bdff41a40408ab01da3912a7e6578b",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-10.zip",
+      "sha256": "1655b172f7adfc09c817bcf782e4d829ee5bbc050ac0748b443fe6af86cf9efe",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-11.zip",
+      "sha256": "e827b00ed10a5a35c945234820b3dcb8ce3b1d710eb651ca419ac7f8c486906e",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-12.zip",
+      "sha256": "7474b87cc773a6b2cd25da7586e4d1ca7f8434a6ca873f8c7651fad636987b10",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-01.zip",
+      "sha256": "1605475980a7465e0410c88b96931e8649adcd2f47b7cc331f4dd8caddd6ddd7",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-02.zip",
+      "sha256": "5dc5d7da0cf27142d09f92a239aac41f80c205f3a88302fde678cb86e5454958",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-03.zip",
+      "sha256": "751f2375dbd1bcd5fd486f123671dc60a27b973e6b7bcb9679d19064169b2150",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-04.zip",
+      "sha256": "139a9fbaf5a82fb42996934b22dcf6a33ef85e15221d0cca926bb57b994865c0",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-05.zip",
+      "sha256": "ffeb6d3369a9686460028bb3b2f782ae619a8c2d18ecc0ddb49d0abbf707a56e",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-06.zip",
+      "sha256": "df7d11498cc5f592afb0be3a39bdb52c157e6c4efad2e9266201aa30f6cd78fe",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-07.zip",
+      "sha256": "72420ed25dab2d4f3b00b584209d9e243125c22f4213c670b2941767168f07a8",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-08.zip",
+      "sha256": "e4ce4fee516b2f6e0894883c5e0794492b01524880a4f8565bb45efc5d60d40a",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-09.zip",
+      "sha256": "717ad134bf0f9d1f5ee11bff797fa3f239b8b90fd643e37011188f46dfd28be6",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-10.zip",
+      "sha256": "958eabc67fe07a2097c389137348ce90dc33eb389144f756046f69c02f58b132",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-11.zip",
+      "sha256": "cc791f2a5a7f894a8dd60b6f28ea6a05163b4d40a0f14d8a03e231bdbb6a10b4",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "ADAUSDT-1h-2025-06.zip",
+      "sha256": "6db0555c0976c8795430b788ab0e811714f784bb177dd523750fd9cf053dbb39",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-07.zip",
+      "sha256": "66fbcda819d8ac503c4e0a9ce8194b3f089242df17155a4843e958dab33d2a4c",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-08.zip",
+      "sha256": "f9cbef69305dbd4902bf33a0607f676fb8370688055444d7beb641fa1270a21b",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-09.zip",
+      "sha256": "beae8bca90347d2be4ab0ce2a805b048d1fa9ab62a87d16d61d0fb3f621d0271",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-10.zip",
+      "sha256": "bff3332ea1dae3c96608d181d2559ade917a5316f5158d3b6a8b74faf1be9dfb",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-11.zip",
+      "sha256": "db3a259d5f89d71c936c5241aa76985c88d3cdddca5697ab27c0e02863fe85e9",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2025-12.zip",
+      "sha256": "1b6199268628f8a656b3591fc87c2997b464aff42ea1d9affcbbf054a1eaba7b",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-01.zip",
+      "sha256": "0980489110cafbe0340bed14dfe08d6ec6b5afd31ce1123c17b7fd655cc672f0",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-02.zip",
+      "sha256": "2cbecbc4e3291b363895e93618cac3d4328f737ee34af2b1dbb446b3447522ce",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-03.zip",
+      "sha256": "ff5904ca0403f13d03dd46f2e84992f328f05d1c19b6d35702882981b123fc87",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-04.zip",
+      "sha256": "50f5e57f0a20a83bb49e485afd0bb6725a01ad4bd16e179dc9028ad4ea9ff7de",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-05.zip",
+      "sha256": "946ae68bd3e3e97eaa5a94998b67130aab3bed1c9bcde0444280d6e22c1ad12e",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-06.zip",
+      "sha256": "d09ab1f1574e388622ac742fae2988e3e0ff7041cf1b1a40835a4e4fa3a76209",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-07.zip",
+      "sha256": "00ed276f06a95b516d80deabf294d9bcb0dc646878454ac70e7840e684b8ffc4",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-08.zip",
+      "sha256": "fb9dda5a4c5e4f12d332222fb169490eb51f02bc96b724bdd96fcef009d8eff6",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-09.zip",
+      "sha256": "8572741425df966b21360797a9a6cd1df71fd4ab275cee670182d29927c9fa65",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-10.zip",
+      "sha256": "6f596dd7788030985b5f2b7c07f8e284550ddd46d4b3a3b944cf45d5dc5bfc66",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-1h-2026-11.zip",
+      "sha256": "de078bd699d4a5143a9c385ff7ceeae55ef9897cb1e6a848c9aa992cc2637097",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "ADAUSDT-fundingRate-2025-06.zip",
+      "sha256": "c5cc8021595af02e572658ebbc6ee76210d0226e0d474bb354106b55b12edea9",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-07.zip",
+      "sha256": "17222cc957c27ecb23eb4ab528fe954bf8da05256a38ffc9b04d06ffe1f26811",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-08.zip",
+      "sha256": "f89ac9f7c6feb4a4ce110a7c40571cb1bdf0ac9ff273ee708216a2eb94ce5355",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-09.zip",
+      "sha256": "2ea59a1d407e7c2888128227a070f68d4bd9bf25dc89066b92a217b7fe2eab45",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-10.zip",
+      "sha256": "5b127fad9e89c53cece939b1ebafa4921f20ba47f10a7069e5eeb19ab2de63fb",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-11.zip",
+      "sha256": "a70b35260554e81dc79aa1ed0448e2cafddbf1952bbac0120251184c09b548fa",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2025-12.zip",
+      "sha256": "14d01f1b4dba807e178f3e21154c2b70e0d6a7921322dd082da59d7356e63879",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-01.zip",
+      "sha256": "261376bf6f7d275b4dce115e8d2802e4a18a05504b8fb6717db4d3834aad7d3e",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-02.zip",
+      "sha256": "b9934577dcac9d5a9d3a63a66261738d7f9c128bd986b4fd90393e15c131e182",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-03.zip",
+      "sha256": "5a9a9b2e3b41521ab2cc28ece3ece06d8611f0f033cabaa1ac1f7e678ce23c0e",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-04.zip",
+      "sha256": "b2769eeed3ad6e22d871c995632110cc568c6a40d1d61be7158cad1fc4d60cf8",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-05.zip",
+      "sha256": "6e32d7bbdfaa3a2542fe39f918c1b79fccb01be6ee725775095a93c253778862",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-06.zip",
+      "sha256": "e41b9ac1f3d6651ff94562de9b3a0297016c6dc2d2def42f6561d963cfdb0fc1",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-07.zip",
+      "sha256": "b5f0642d725a80e55a4f6588ad2c55529ac22ea21e08022fde0056d39ee7a59c",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-08.zip",
+      "sha256": "ede6e08abb0784007fe2d768644069ede9012a1a2e271b534d75a97fcd8edd34",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-09.zip",
+      "sha256": "987dea07f28d553b81153d542b0c476686773af011b4b31c3aed1a335f5c6518",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-10.zip",
+      "sha256": "2551a7209c49673602640abb541be9318e71923d0678395f4bbe66b3a51f2eb8",
+      "sha256_verified": true
+    },
+    {
+      "name": "ADAUSDT-fundingRate-2026-11.zip",
+      "sha256": "3197fbde548b7fbad0c253229544b27a526bd70ec9f52967bc35f98b1ed85476",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

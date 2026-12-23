@@ -10,4 +10,8 @@ pub mod DeltaNeutral
 pub mod BasisOu
 pub mod GlftQuotes
 pub mod MarginSafety
+pub mod PortfolioAlloc
+pub mod HfHawkes
+pub mod HfQueue
+pub mod HfDislocation
 pub mod ParityVectors

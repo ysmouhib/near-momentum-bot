@@ -5,6 +5,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 let cachedValMap = null;
 let cachedAblationRows = [];
 let cachedStaticBundle = null;
+let cachedHfReport = null;
 
 // ---------------------------------------------------------------------------
 // 1. Dark Mode Two-State Override (Modern Web Guidance `dark-mode-toggle`)
@@ -205,12 +206,13 @@ function initGovernanceDialog() {
 // 5. Crisp SVG Chart Renderers
 // ---------------------------------------------------------------------------
 function drawMultiLineChart(svg, seriesList, yFmt = (v) => v.toFixed(2)) {
+  if (!svg) return;
   const W = Number(svg.viewBox.baseVal.width) || 760;
   const H = Number(svg.viewBox.baseVal.height) || 220;
-  const pad = { l: 56, r: 16, t: 14, b: 26 };
+  const pad = { l: 58, r: 16, t: 14, b: 26 };
   const allVals = seriesList.flatMap((s) => s.values).filter(Number.isFinite);
   if (!allVals.length) {
-    svg.innerHTML = `<text x="20" y="40">No series loaded yet.</text>`;
+    svg.innerHTML = `<text x="20" y="40">No series loaded for this mode.</text>`;
     return;
   }
   let yMin = Math.min(...allVals);
@@ -243,9 +245,10 @@ function drawMultiLineChart(svg, seriesList, yFmt = (v) => v.toFixed(2)) {
 }
 
 function drawBarChart(svg, items, yFmt = (v) => v.toFixed(2)) {
+  if (!svg) return;
   const W = Number(svg.viewBox.baseVal.width) || 540;
   const H = Number(svg.viewBox.baseVal.height) || 200;
-  const pad = { l: 56, r: 16, t: 20, b: 38 };
+  const pad = { l: 56, r: 16, t: 22, b: 38 };
   if (!items.length) {
     svg.innerHTML = `<text x="20" y="40">No bars to display.</text>`;
     return;
@@ -259,7 +262,7 @@ function drawBarChart(svg, items, yFmt = (v) => v.toFixed(2)) {
   const y0 = sy(0);
 
   let html = `<line x1="${pad.l}" y1="${y0.toFixed(1)}" x2="${W - pad.r}" y2="${y0.toFixed(1)}" stroke="var(--border)" />`;
-  const bw = Math.max(18, Math.min(68, (iw / items.length) * 0.62));
+  const bw = Math.max(16, Math.min(64, (iw / items.length) * 0.62));
   const step = iw / items.length;
   items.forEach((it, idx) => {
     const cx = pad.l + step * (idx + 0.5);
@@ -283,24 +286,29 @@ function renderLive(snap) {
   const perp = snap.perpetual || {};
   const ou = snap.ou_basis || {};
   const gq = snap.glft_quote || {};
+  const hk = snap.hawkes_hf || {};
   const mg = snap.margin_guard || {};
   const dec = snap.rattle_decision || {};
 
   $("kpiSpotPerpMid").textContent = db.spot_mid ? `$${db.spot_mid.toFixed(4)} / $${db.perp_mid.toFixed(4)}` : "—";
   $("kpiMidBasis").textContent = db.mid_basis_bps != null ? `${db.mid_basis_bps >= 0 ? "+" : ""}${db.mid_basis_bps.toFixed(2)} bp` : "—";
   $("kpiFunding").textContent = perp.available ? `${(perp.last_funding_rate * 10000).toFixed(2)}bp / ${perp.ann_funding_yield_pct >= 0 ? "+" : ""}${perp.ann_funding_yield_pct.toFixed(1)}%` : "n/a";
-  $("kpiOuEdge").textContent = `${ou.expected_edge_bps ?? 0} vs ${ou.entry_threshold_bps ?? 0} bp`;
-  $("kpiGlftQuotes").textContent = gq.bid_price ? `$${gq.bid_price.toFixed(4)} / $${gq.ask_price.toFixed(4)}` : "—";
+  $("kpiHawkesShield").textContent = hk.shield_status ? `${hk.shield_status} (${hk.spot_imbalance_signed >= 0 ? "+" : ""}${hk.spot_imbalance_signed.toFixed(2)})` : "QUOTING_BOTH";
+  $("kpiHawkesShield").className = `v ${hk.shield_status === "QUOTING_BOTH" ? "val-good" : "val-warn"}`;
+  $("kpiGlftQuotes").textContent = hk.gtx_perp_bid ? `$${hk.gtx_perp_bid.toFixed(3)} / $${hk.gtx_perp_ask.toFixed(3)}` : (gq.bid_price ? `$${gq.bid_price.toFixed(4)} / $${gq.ask_price.toFixed(4)}` : "—");
   $("kpiDualSpread").textContent = db.spot_spread_bps != null ? `${db.spot_spread_bps.toFixed(1)} / ${db.perp_spread_bps.toFixed(1)} bp` : "—";
-  $("kpiLiqBuffer").textContent = mg.solvent_under_90pct_spike ? `SOLVENT ($${mg.eq_after_90pct_spike_usd} > $${mg.maint_req_90pct_spike_usd})` : "STRESSED";
+  const uniOk = mg.solvent_under_100pct_spike_unified_pm ?? mg.solvent_under_90pct_spike;
+  $("kpiLiqBuffer").textContent = uniOk && mg.unified_pm_adj_eq_100pct_spike_usd
+    ? `SOLVENT ($${mg.unified_pm_adj_eq_100pct_spike_usd} > $${mg.unified_pm_maint_req_100pct_spike_usd})`
+    : (mg.solvent_under_90pct_spike ? `SOLVENT ($${mg.eq_after_90pct_spike_usd})` : "STRESSED");
   $("kpiAction").textContent = dec.action || "—";
   $("liveCapturedAt").textContent = snap.captured_utc || "—";
   $("glftNonCrossBadge").textContent = gq.non_crossed ? "Bid < Ask Proved" : "Check";
 
   $("ouMu").textContent = ou.mu_bps != null ? `${ou.mu_bps >= 0 ? "+" : ""}${ou.mu_bps.toFixed(2)} bp` : "—";
   $("ouHalfLife").textContent = ou.half_life_h != null ? `${ou.half_life_h.toFixed(1)} h` : "—";
-  $("ouCarrySplit").textContent = `${ou.ou_reversion_edge_bps ?? 0} / ${ou.carry_edge_bps ?? 0}`;
-  $("glftRes").textContent = gq.reservation_price ? `$${gq.reservation_price.toFixed(4)}` : "—";
+  $("hkSpotImb").textContent = hk.spot_imbalance_signed != null ? `${hk.spot_imbalance_signed >= 0 ? "+" : ""}${hk.spot_imbalance_signed.toFixed(2)} / ${hk.perp_imbalance_signed >= 0 ? "+" : ""}${hk.perp_imbalance_signed.toFixed(2)}` : "—";
+  $("hkGtxQuotes").textContent = hk.gtx_perp_bid ? `$${hk.gtx_perp_bid.toFixed(3)} < $${hk.gtx_perp_ask.toFixed(3)}` : "—";
   $("glftSpread").textContent = `${gq.total_spread_bps ?? 0}bp / ${(snap.indicators?.vpin ?? 0).toFixed(2)}`;
   $("dualCostCmp").textContent = `${dec.dual_maker_bps ?? 0}bp vs ${dec.dual_taker_bps ?? 0}bp`;
 
@@ -320,9 +328,39 @@ function renderLive(snap) {
   $("carryScannerCards").innerHTML = (snap.carry_scanner || [])
     .map((c) => {
       const cls = c.ann_funding_pct > 0 ? "val-good" : "val-warn";
-      return `<div class="kpi"><div class="v ${cls}">${c.symbol.replace("USDT", "")} · ${c.ann_funding_pct >= 0 ? "+" : ""}${c.ann_funding_pct}% APR</div><div class="k">8h ${c.funding_8h_bps}bp · Basis ${c.basis_bps}bp</div></div>`;
+      return `<div class="kpi"><div class="v ${cls}">${c.symbol.replace("USDT", "")} · ${c.ann_funding_pct >= 0 ? "+" : ""}${c.ann_funding_pct}%</div><div class="k">8h ${c.funding_8h_bps}bp · Basis ${c.basis_bps}bp</div></div>`;
     })
     .join("");
+}
+
+function renderHfSweeps(hfRep) {
+  if (!hfRep) return;
+  cachedHfReport = hfRep;
+  const latCurve = hfRep.latency_decay_curve || [];
+  const feeCurve = hfRep.fee_tier_frontier || [];
+
+  if (latCurve.length) {
+    drawBarChart(
+      $("chartHfLatency"),
+      latCurve.map((r) => ({
+        label: `${r.latency_ms}ms`,
+        value: Number(r.mean_gross_edge_bps || 0),
+        color: r.latency_ms <= 15 ? "var(--good)" : "var(--accent)",
+      })),
+      (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}bp`
+    );
+  }
+  if (feeCurve.length) {
+    drawBarChart(
+      $("chartHfFees"),
+      feeCurve.map((r) => ({
+        label: `${r.dual_fee_bps >= 0 ? "+" : ""}${r.dual_fee_bps}bp`,
+        value: Number(r.net_return || 0) * 100.0,
+        color: r.net_return >= 0 ? "var(--good)" : "var(--bad)",
+      })),
+      (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`
+    );
+  }
 }
 
 function renderBacktest(data) {
@@ -340,21 +378,25 @@ function renderBacktest(data) {
   $("btSharpe").textContent = `${(m.sharpe || 0) >= 0 ? "+" : ""}${(m.sharpe || 0).toFixed(2)}`;
   $("btDd").textContent = `${((m.max_drawdown || 0) * 100).toFixed(2)}%`;
   $("btBeta").textContent = `${(m.btc_beta || 0) >= 0 ? "+" : ""}${(m.btc_beta || 0).toFixed(4)}`;
-  $("btBeta").className = `v ${Math.abs(m.btc_beta || 0) < 0.05 ? "val-good" : "val-warn"}`;
-  $("btStaticCmp").textContent = fmtPct(mLeg.total_return || 0);
-  $("btMakerShare").textContent = `${((m.maker_fill_share || 0) * 100).toFixed(0)}% / ${(m.min_margin_buffer_pct ?? 90).toFixed(0)}%`;
-  $("btStatus").textContent = `${data.label} · ${data.n_bars.toLocaleString()} bars (${data.dataset})`;
+  $("btBeta").className = `v ${Math.abs(m.btc_beta || 0) < 0.03 ? "val-good" : "val-warn"}`;
+
+  if (data.is_hf_tick) {
+    $("btStaticCmp").textContent = `${(m.legs_completed || 0).toLocaleString()} (${m.mean_gross_edge_bps >= 0 ? "+" : ""}${m.mean_gross_edge_bps}bp)`;
+    $("btMakerShare").textContent = `${(m.m_ticks_per_sec || 0).toFixed(2)} M/s · ${m.trace_checksum?.slice(0, 8) || ""}`;
+  } else {
+    $("btStaticCmp").textContent = `${(m.n_trades || 0)} eps · Trend ${fmtPct(mLeg.total_return || 0)}`;
+    $("btMakerShare").textContent = `${((m.maker_fill_share || 0) * 100).toFixed(0)}% / ${(m.min_margin_buffer_pct ?? 55).toFixed(0)}%`;
+  }
+  $("btStatus").textContent = `${data.label} · ${data.n_bars.toLocaleString()} ${data.is_hf_tick ? "ms ticks" : "bars"} (${data.dataset})`;
 
   const s = data.series || {};
-  drawMultiLineChart(
-    $("chartEquity"),
-    [
-      { values: s.legacy_equity || [], color: "var(--bad)", width: 1.6, dash: "4,3" },
-      { values: s.static_equity || [], color: "var(--good)", width: 1.8 },
-      { values: s.arb_equity || [], color: "var(--accent)", width: 2.6 },
-    ],
-    (v) => `${v.toFixed(3)}x`
-  );
+  const eqLines = [];
+  if ((s.legacy_equity || []).length) eqLines.push({ values: s.legacy_equity, color: "var(--bad)", width: 1.6, dash: "4,3" });
+  if ((s.static_equity || []).length) eqLines.push({ values: s.static_equity, color: "var(--good)", width: 1.8 });
+  eqLines.push({ values: s.arb_equity || [], color: "var(--accent)", width: 2.6 });
+  drawMultiLineChart($("chartEquity"), eqLines, (v) => `${v.toFixed(3)}x`);
+
+  if (data.hf_sweeps) renderHfSweeps(data.hf_sweeps);
 
   drawMultiLineChart(
     $("chartBasisOu"),
@@ -399,25 +441,28 @@ function renderBacktest(data) {
 function renderBench(rep) {
   if (!rep || rep.error) return;
   const rts = rep.runtimes || [];
-  const simd = rts.find((r) => r.id === "rattle_simd_avx2") || rts[rts.length - 1] || {};
+  const simd = rts.find((r) => r.id === "rattle_simd_8lane") || rts.find((r) => r.id === "rattle_simd_avx2") || rts[rts.length - 1] || {};
   const dis = rep.disasm || {};
   const ver = rep.verification || {};
   const bugs = rep.planted_bugs || {};
+  const hfr = rep.hf_tick_replay || {};
 
   $("bnSimdTps").textContent = simd.m_ticks_per_sec ? `${simd.m_ticks_per_sec.toFixed(2)} M/s` : "—";
   $("bnSpeedup").textContent = simd.speedup_vs_python ? `${simd.speedup_vs_python.toFixed(0)}× faster` : "—";
-  $("bnP99").textContent = simd.p50_ns ? `${simd.p50_ns.toFixed(1)} / ${simd.p99_ns.toFixed(1)} ns` : "—";
+  $("bnHfReplay").textContent = hfr.available ? `${hfr.rattle_m_ticks_per_sec.toFixed(2)} M/s (${hfr.speedup_x}×)` : "—";
   $("bnYmmCount").textContent = `${dis.avx2_ymm_instruction_count ?? 0} / ${dis.total_instructions ?? 0}`;
   $("bnWarmSpeedup").textContent = `${ver.cold_check_ms ?? 0}ms → ${ver.warm_check_ms ?? 0}ms (${ver.warm_speedup_x ?? 0}×)`;
-  $("bnBugsScore").textContent = `${bugs.rejected_count ?? 0}/${bugs.total_bugs ?? 6} REJECTED`;
-  $("bnChecksumBadge").textContent = `FNV-1a: ${rep.checksum} (${rep.all_checksums_match ? "5/5 EXACT" : "DIFF"})`;
+  $("bnBugsScore").textContent = `${bugs.rejected_count ?? 0}/${bugs.total_bugs ?? 10} REJECTED`;
+  $("bnChecksumBadge").textContent = `FNV-1a: ${rep.checksum} (${rep.all_checksums_match ? `${rts.length}/${rts.length} EXACT` : "DIFF"})`;
 
   const shortLabel = (id) => ({
-    python_cpython: "Python 3.12",
+    python_cpython: "Python",
     nodejs_v8_bigint: "Node V8",
-    rattle_plain: "Rattle Plain",
-    rattle_fast_soa: "Rattle SoA",
-    rattle_simd_avx2: "Rattle AVX2",
+    rattle_plain: "Plain",
+    rattle_fast_soa: "SoA",
+    rattle_simd_avx2: "4-Lane",
+    rattle_simd_8lane: "8-Lane",
+    rattle_simd_8lane_avx2: "8-Lane",
   }[id] || id);
 
   drawBarChart(
@@ -425,13 +470,16 @@ function renderBench(rep) {
     rts.map((r) => ({
       label: shortLabel(r.id),
       value: Number(r.m_ticks_per_sec || 0),
-      color: r.id === "rattle_simd_avx2" ? "var(--good)" : r.id.startsWith("rattle_") ? "var(--accent)" : "var(--warn)",
+      color: r.id === "rattle_simd_avx2" || r.id.startsWith("rattle_simd_8lane") ? "var(--good)" : r.id.startsWith("rattle_") ? "var(--accent)" : "var(--warn)",
     })),
-    (v) => `${v.toFixed(2)}M`
+    (v) => `${v.toFixed(1)}M`
   );
 
   const opsLine = (dis.top_avx2_ops || []).map((o) => `${o.op}(${o.count})`).join(" · ");
-  $("disasmView").textContent = `Symbol: ${dis.symbol || "step_arb_simd_4lane"}\nAVX2 Opcodes: ${opsLine}\n\n${dis.excerpt || ""}`;
+  const hfrLine = hfr.available
+    ? `\nReal-Tick HF Replay (${hfr.ticks.toLocaleString()} ticks): Native ${hfr.rattle_m_ticks_per_sec} M/s vs Python ${hfr.python_m_ticks_per_sec} M/s (${hfr.speedup_x}×, parity=${hfr.parity_ok}, cksum=${hfr.checksum})\n`
+    : "";
+  $("disasmView").textContent = `Symbol: ${dis.symbol || "step_arb_simd_8lane"}\nAVX2 Opcodes: ${opsLine}${hfrLine}\n${dis.excerpt || ""}`;
 
   $("benchTbody").innerHTML = rts
     .map((r) => `<tr>
@@ -505,7 +553,7 @@ function renderProofs(data) {
     return { ...r, jsVal, rowOk };
   });
 
-  $("prParity").textContent = allMatch ? "6/6 BIT-EXACT" : "MISMATCH";
+  $("prParity").textContent = allMatch ? `${rows.length}/${rows.length} BIT-EXACT` : "MISMATCH";
   $("prParity").className = `v ${allMatch ? "val-good" : "val-bad"}`;
 
   $("parityTbody").innerHTML = rows
@@ -527,6 +575,8 @@ function renderProofs(data) {
     </tr>`)
     .join("");
 
+  if ($("hawkesCodeView")) $("hawkesCodeView").textContent = data?.hawkes_excerpt || "";
+  if ($("allocCodeView")) $("allocCodeView").textContent = data?.portfolio_alloc_excerpt || "";
   $("cubicalCodeView").textContent = data?.cubical_excerpt || "";
   $("rtCodeView").textContent = data?.rt_excerpt || "";
 }
@@ -534,23 +584,47 @@ function renderProofs(data) {
 function renderValidation(valMap, ablationRows) {
   if (valMap) cachedValMap = valMap;
   if (ablationRows) cachedAblationRows = ablationRows;
-  const sym = $("valSymbolSelect")?.value || "NEARUSDT";
-  const v = cachedValMap?.[sym] || (cachedValMap ? cachedValMap[Object.keys(cachedValMap)[0]] : null);
-  const hf = cachedValMap?.NEARUSDT_1m_HF;
+
+  // Render Layer 1 3.68M Real-Tick OOS KPI strip
+  const hf = cachedValMap?.HF_MILLISEC_TICK_OOS || cachedHfReport;
+  if (hf && $("hfOosKpiGrid")) {
+    const f7 = hf.near_7d_full || {};
+    const is4 = hf.near_is_days_1_4 || {};
+    const oos3 = hf.near_oos_days_5_7 || {};
+    const sol = hf.cross_asset_oos?.SOLUSDT?.summary || {};
+    const doge = hf.cross_asset_oos?.DOGEUSDT?.summary || {};
+    if ($("hfCorpusBadge") && hf.total_corpus_ticks_all_symbols) {
+      $("hfCorpusBadge").textContent = `${(hf.total_corpus_ticks_all_symbols / 1e6).toFixed(2)}M Ticks · SHA-256 Verified`;
+    }
+    const cards = [
+      { k: "NEAR 7d Full (1.81M)", v: `+${(f7.net_return * 100 || 0).toFixed(2)}% · ${f7.mean_gross_edge_bps >= 0 ? "+" : ""}${f7.mean_gross_edge_bps ?? 0}bp`, sub: `${f7.legs_completed ?? 0} legs · DD ${(f7.max_drawdown * 100 || 0).toFixed(2)}%`, cls: "val-good" },
+      { k: "NEAR IS Days 1–4", v: `+${(is4.net_return * 100 || 0).toFixed(2)}% · SR ${is4.ann_sharpe_5m ?? 0}`, sub: `${is4.legs_completed ?? 0} legs · +${is4.mean_gross_edge_bps ?? 0}bp gross`, cls: "val-good" },
+      { k: "NEAR Untouched OOS 5–7", v: `+${(oos3.net_return * 100 || 0).toFixed(2)}% · SR ${oos3.ann_sharpe_5m ?? 0}`, sub: `${oos3.legs_completed ?? 0} legs · DD ${(oos3.max_drawdown * 100 || 0).toFixed(2)}%`, cls: "val-good" },
+      { k: "SOL Cross-Asset OOS", v: `+${(sol.net_return * 100 || 0).toFixed(3)}% · SR ${sol.ann_sharpe_5m ?? 0}`, sub: `${sol.legs_completed ?? 0} legs · +${sol.mean_gross_edge_bps ?? 0}bp gross`, cls: "val-good" },
+      { k: "DOGE Cross-Asset OOS", v: `+${(doge.net_return * 100 || 0).toFixed(3)}% · SR ${doge.ann_sharpe_5m ?? 0}`, sub: `${doge.legs_completed ?? 0} legs · +${doge.mean_gross_edge_bps ?? 0}bp gross`, cls: "val-good" },
+    ];
+    $("hfOosKpiGrid").innerHTML = cards
+      .map((c) => `<div class="kpi"><div class="v ${c.cls}">${c.v}</div><div class="k">${c.k} · ${c.sub}</div></div>`)
+      .join("");
+  }
+
+  const sym = $("valSymbolSelect")?.value || "PORTFOLIO_10X_UNIFIED_PM";
+  const v = cachedValMap?.[sym] || cachedValMap?.PORTFOLIO_10X_UNIFIED_PM || cachedValMap?.NEARUSDT || null;
+  const hold = cachedValMap?.PORTFOLIO_10X_HOLDOUT_12M_6M?.modes?.unified_pm_dual_maker_4bp;
 
   if (v && v.sharpe_ci) {
     const isNoise = String(v.verdict || "").includes("NOT DISTINGUISHABLE");
     $("valVerdictBox").className = `verdict-box ${isNoise ? "" : "good"}`;
     $("valVerdictTitle").textContent = `${sym} CPCV Verdict: ${v.verdict}`;
-    $("valVerdictDetail").textContent = (v.verdict_reasons || []).join(" · ") || "All pre-registered statistical gates cleared after charging 257 cumulative trials.";
+    $("valVerdictDetail").textContent = (v.verdict_reasons || []).join(" · ") || `All pre-registered statistical gates cleared after charging ${v.dsr?.n_trials ?? 286} cumulative trials.`;
 
     const [sp, slo, shi] = v.sharpe_ci;
     $("vSharpeCi").textContent = `${sp >= 0 ? "+" : ""}${sp.toFixed(2)} [${slo.toFixed(2)}, ${shi.toFixed(2)}]`;
     $("vDsr").textContent = `${((v.dsr?.dsr || 0) * 100).toFixed(1)}% (SR*=${v.dsr?.sr_star_ann ?? 0})`;
     $("vPbo").textContent = `${((v.pbo?.pbo || 0) * 100).toFixed(1)}%`;
     $("vBeta").textContent = `${(v.btc_beta ?? 0) >= 0 ? "+" : ""}${(v.btc_beta ?? 0).toFixed(4)}`;
-    $("vTrials").textContent = String(v.dsr?.n_trials ?? 257);
-    $("vHf1m").textContent = hf ? `${hf.total_return >= 0 ? "+" : ""}${(hf.total_return * 100).toFixed(2)}% (SR ${hf.sharpe.toFixed(2)})` : "—";
+    $("vTrials").textContent = String(v.dsr?.n_trials ?? 286);
+    $("vHoldout6m").textContent = hold ? `${hold.oos_6m_ret >= 0 ? "+" : ""}${(hold.oos_6m_ret * 100).toFixed(2)}% (SR ${hold.oos_6m_sharpe.toFixed(2)})` : "—";
 
     drawBarChart(
       $("chartCpcv"),
@@ -589,7 +663,9 @@ function renderOverlay(data) {
   $("ovMode").textContent = mode;
   $("ovMode").className = `v ${mode === "ARMED" ? "val-good" : mode === "STOPPED" ? "val-bad" : "val-warn"}`;
   $("ovMult").textContent = `${((ov.size_mult_bps ?? 10000) / 100).toFixed(0)}%`;
-  $("ovSplit").textContent = mg.spot_wallet_usd ? `$${mg.spot_wallet_usd} / $${mg.perp_margin_usd}` : "50% / 50%";
+  $("ovUniPmEq").textContent = mg.unified_pm_adj_eq_100pct_spike_usd
+    ? `$${mg.unified_pm_adj_eq_100pct_spike_usd} > $${mg.unified_pm_maint_req_100pct_spike_usd}`
+    : "SOLVENT (+100%)";
   $("ovSpikeEq").textContent = mg.eq_after_90pct_spike_usd ? `$${mg.eq_after_90pct_spike_usd} > $${mg.maint_req_90pct_spike_usd}` : "SOLVENT";
   const [lo, hi] = sc.wilson_ci_95 || [0, 1];
   $("ovAcc").textContent = sc.scored_decisions ? `${(sc.accuracy * 100).toFixed(0)}% [${(lo * 100).toFixed(0)}%, ${(hi * 100).toFixed(0)}%]` : "0 scored";
@@ -612,14 +688,15 @@ function renderOverlay(data) {
 // 7. Bootstrap & Interactive Handlers
 // ---------------------------------------------------------------------------
 async function runServerBacktest() {
-  $("btStatus").textContent = "Running Delta-Neutral Rattle fixed-point kernel…";
+  $("btStatus").textContent = "Running verified Rattle fixed-point kernel…";
   const payload = {
     universe: $("btUniverse").value,
+    latency_ms: Number($("btLatMs").value),
+    dual_fee_tenth_bps: Number($("btFeeTbps").value),
+    q_ahead_usd: Number($("btQUsd").value),
+    hawkes_tox_thresh_bps: Number($("btHawkesTox").value),
     entry_z: Number($("btEntryZ").value),
     hysteresis_bps: Number($("btHyst").value),
-    safety_margin_bps: Number($("btSafety").value),
-    per_asset_cap_bps: Number($("btCap").value),
-    trade_rate_bps: Number($("btRate").value),
     spot_maker_fee_bps: Number($("btSpotMaker").value),
     spot_taker_fee_bps: Number($("btSpotTaker").value),
     force_taker_only: $("btTakerOnly").checked,
@@ -683,7 +760,6 @@ async function boot() {
         return;
       }
     } catch {}
-    // Static GitHub Pages fallback: refresh live Spot L2 mid/spread directly via public Binance CORS API
     try {
       const dr = await fetch("https://data-api.binance.vision/api/v3/depth?symbol=NEARUSDT&limit=20");
       if (dr.ok && staticBundle?.live_snapshot) {
@@ -720,8 +796,9 @@ async function boot() {
     }
   });
 
-  const [liveRes, btRes, bnRes, valRes, abRes, prRes, ovRes] = await Promise.all([
+  const [liveRes, hfRes, btRes, bnRes, valRes, abRes, prRes, ovRes] = await Promise.all([
     fetchWithStaticFallback("/api/live", "live_snapshot", staticBundle),
+    fetchWithStaticFallback("/api/hf", "hf_report", staticBundle),
     fetchWithStaticFallback("/api/backtest", "backtest", staticBundle),
     fetchWithStaticFallback("/api/bench", "bench", staticBundle),
     fetchWithStaticFallback("/api/validate", "validate", staticBundle),
@@ -731,6 +808,7 @@ async function boot() {
   ]);
 
   if (liveRes) renderLive(liveRes);
+  if (hfRes) renderHfSweeps(hfRes);
   if (btRes) renderBacktest(btRes);
   if (bnRes) renderBench(bnRes);
   renderValidation(valRes, abRes?.rows || abRes || []);

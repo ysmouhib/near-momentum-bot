@@ -1,0 +1,59 @@
+-- High-Frequency Cross-Venue HedgeTicket Dislocation Thresholds & Non-Borrowed
+-- Delta-Neutral Inventory Bounds.
+-- Guarantees every admitted tick trade clears fee + latency guard, never borrows
+-- Spot inventory (0 <= q_spot), and strictly caps max hedged inventory.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from near_rattle_specs.Fees use max_n, min_n
+
+-- Minimum required per-leg dislocation (in bps) strictly dominating fee + latency guard.
+abbrev pub hf_req_disloc_bps : ℕ → ℕ → ℕ → ℕ
+hf_req_disloc_bps dual_fee_bps lat_guard_bps base_edge_bps =
+  max_n (dual_fee_bps + lat_guard_bps) base_edge_bps
+
+-- Safe incremental pair addition capped by remaining room up to max_lots.
+abbrev pub hf_add_lots_capped : ℕ → ℕ → ℕ → ℕ
+hf_add_lots_capped cur_lots max_lots lot_size =
+  min_n lot_size (max_lots - cur_lots)
+
+-- Safe pair unwind capped by currently held Spot lots (zero Spot short-borrowing!).
+abbrev pub hf_red_lots_capped : ℕ → ℕ → ℕ
+hf_red_lots_capped cur_lots lot_size =
+  min_n lot_size cur_lots
+
+-- Apply bounded add/reduce fills keeping hedged inventory inside [0, max_lots].
+abbrev pub hf_apply_fill_lots : ℕ → ℕ → ℕ → ℕ → ℕ
+hf_apply_fill_lots cur_lots max_lots add_fill red_fill =
+  let up = min_n max_lots (cur_lots + add_fill) in
+  up - min_n up red_fill
+
+-- ============================================================================
+-- Machine-Checked HF Dislocation & Inventory Theorems (Zero Holes, Zero Axioms)
+-- ============================================================================
+
+-- Theorem 1: Required dislocation ALWAYS clears dual-leg fee + latency guard.
+pub hf_disloc_clears_fee_plus_latency : (dual_fee lat_guard base : ℕ) →
+  dual_fee + lat_guard ≤ hf_req_disloc_bps dual_fee lat_guard base
+hf_disloc_clears_fee_plus_latency dual_fee lat_guard base = grind
+
+-- Theorem 2: Required dislocation ALWAYS respects configured base edge floor.
+pub hf_disloc_ge_base_edge : (dual_fee lat_guard base : ℕ) →
+  base ≤ hf_req_disloc_bps dual_fee lat_guard base
+hf_disloc_ge_base_edge dual_fee lat_guard base = grind
+
+-- Theorem 3: Incremental pair addition NEVER breaches max_lots hard inventory cap.
+pub hf_add_preserves_max_cap : (cur max_l lot : ℕ) →
+  cur ≤ max_l →
+  cur + hf_add_lots_capped cur max_l lot ≤ max_l
+hf_add_preserves_max_cap cur max_l lot h = grind h
+
+-- Theorem 4: Pair reduction NEVER exceeds owned Spot lots (zero Spot short-borrow).
+pub hf_red_never_exceeds_inventory : (cur lot : ℕ) →
+  hf_red_lots_capped cur lot ≤ cur
+hf_red_never_exceeds_inventory cur lot = grind
+
+-- Theorem 5: Updated hedged inventory ALWAYS satisfies 0 <= q_next <= max_lots.
+pub hf_inventory_always_bounded : (cur max_l af rf : ℕ) →
+  hf_apply_fill_lots cur max_l af rf ≤ max_l
+hf_inventory_always_bounded cur max_l af rf = grind

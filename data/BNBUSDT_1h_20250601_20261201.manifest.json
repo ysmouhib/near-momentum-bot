@@ -1,0 +1,290 @@
+{
+  "symbol": "BNBUSDT",
+  "interval": "1h",
+  "start": "2025-06-01",
+  "end": "2026-12-01",
+  "spot_files": [
+    {
+      "name": "BNBUSDT-1h-2025-06.zip",
+      "sha256": "4738dcff9c08bdd71a98d81cb5caab2e31edde3e6e152a0d89689e41f2d3c110",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-07.zip",
+      "sha256": "8541283a264382b0d8d3cec5c563e457dae00cf97c8c0b4d3cee1781825d0246",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-08.zip",
+      "sha256": "74939c2d6afa29f927ceb4a0adacc873ba975e0f37ecd2b05c5a3f4c45673a6b",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-09.zip",
+      "sha256": "edb2ba0c725e932b6adb162a38470b29a0f3888a216a4663851de202b2c7937b",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-10.zip",
+      "sha256": "22b2595e7df28f89e12523fac0aaf14e742fbf7ab4ff8feb081201fe3f714edc",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-11.zip",
+      "sha256": "34eebef4cf7743a1d44567b9857eddc020c3a96b4c9aac65702a4537df72ae76",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-12.zip",
+      "sha256": "3d0d7dd68c548d3439ba773e1556a89911fff14af7aac9ed34d16090b85cad5e",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-01.zip",
+      "sha256": "c2524b2a5a48fa55cd6c8321118b7ad0de7ef83794344ccfd86d161e11b7c6a5",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-02.zip",
+      "sha256": "819761ffd58e265f471c4edbe5ffd2e7abbeb747a85a6b2c0cb389f921850f29",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-03.zip",
+      "sha256": "b80b2124644a48ce2fbf90cd2cedadfdf79aa2de72ac14d0dcd7c487fe75196c",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-04.zip",
+      "sha256": "4283e0a097dc65dbf0658744352086a46e0862023825f60d815da5ccd8f7f835",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-05.zip",
+      "sha256": "74aac29cedf0fc0b94a1bb7bb1b8ba3aebfef827da0c21be181884789dcef9ae",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-06.zip",
+      "sha256": "0c3b052bd921899ca8216f86cbd2830a8f20bc5725bcf49611486267fb704997",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-07.zip",
+      "sha256": "7257a39b939fce6c29ba7f44ae42fbec4517d18dacc2b3d27c9c536881af7d10",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-08.zip",
+      "sha256": "420f85b0f1440f209d4ac1aaecf1b0d91e165a18f4edea3de11695589d5578c7",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-09.zip",
+      "sha256": "caccd0ca4bd8b63257f402381e3a869a358943fd17f98a13d0f00c88aab21050",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-10.zip",
+      "sha256": "77600e455a4a415628276c6a3560f25d9a34f89bdeefb0435477505087110478",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-11.zip",
+      "sha256": "ce7f165ec7751fef39c97fa2a83958c76dcad4c6b63eabd843f576b1b24bf414",
+      "sha256_verified": true
+    }
+  ],
+  "perp_files": [
+    {
+      "name": "BNBUSDT-1h-2025-06.zip",
+      "sha256": "b828c5ecd697ea470abb5745a41589987198213d08a2c205ffa128258d071f84",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-07.zip",
+      "sha256": "d88f08146b11fae863886e93981ac9860f59c99924409f759eb3954993bf2e6a",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-08.zip",
+      "sha256": "be006aede18c8a2e77c77a705994f0eccf0b7364850df35d27e4b2c4cc443db9",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-09.zip",
+      "sha256": "2d3d4c796ea41015339f0e16142a6da13bc6d1cb5ebcd202a1164ca791cb4350",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-10.zip",
+      "sha256": "d771a6b2e109daa57db991ca7ea5c723da5f1af25d039d6f316c657a096824de",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-11.zip",
+      "sha256": "75de6507975d1d2e615a97aa4b9fb1054f89c14922910b822a0e3b1b71718dc7",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2025-12.zip",
+      "sha256": "a545fd0880bb7fe0a1790897de4e5e2bd25b993832bc2d4c27176b3108832c50",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-01.zip",
+      "sha256": "e7e14cf37810e776f93007d3799448855bd078005c98357a6d16584022290e46",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-02.zip",
+      "sha256": "9beb008667ca86ea8a1fe9739f8a7e1793c2ec539ba9bde329eba93973d9f177",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-03.zip",
+      "sha256": "1e50c1fb04976debffed8500fc95e8418233a0a020497e813774b700b3bba6aa",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-04.zip",
+      "sha256": "197440860948507349cda7242530861f42c8879e551e2673a7bd144a286b3303",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-05.zip",
+      "sha256": "61c5e4bd190326a5de1dbb69a91716b75212573a282792b260b7cced9a335709",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-06.zip",
+      "sha256": "d3760589416bf315de18bb9557cb9ced5d4f92bc89d1bfcd4dbbe2733ba5d355",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-07.zip",
+      "sha256": "1f5f1a843bd6347c9b9ff2afd8f1d90038dfa999ae20840dc14f4561d3d48d50",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-08.zip",
+      "sha256": "20c98a1ccd5eb2f8d8d120d1d96e7d63dd5cacd79062813e2fa8097b92cff39c",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-09.zip",
+      "sha256": "2ebd9f79a198e86070fe860b7a3cfbacc1cffbb85cf281f981ce3d9363c4e6a7",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-10.zip",
+      "sha256": "bfc19635c0f337b83aff15ae6b4072d269e61da3528496a62976ff179a8ea647",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-1h-2026-11.zip",
+      "sha256": "1bee3b9c9251ee07677311920e9404f3144d4660776ed33b08392cbb55af587c",
+      "sha256_verified": true
+    }
+  ],
+  "funding_files": [
+    {
+      "name": "BNBUSDT-fundingRate-2025-06.zip",
+      "sha256": "2ea8b6a079ab89270eeeecee1bd47128cbf585ada1bc65a1b657b76061e12c04",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-07.zip",
+      "sha256": "014c717df6ca0fbc5c8850a22741cf07b425af5aeec07de42265f7a70aa9fd39",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-08.zip",
+      "sha256": "1ca07a28c070cd092a04c4e002f5d7ae123c45a149f385c3b316ba1b9cd0a7b6",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-09.zip",
+      "sha256": "e87adf5d21d31f7c49739eb0cffb7347284bdb2d981d4ab8d2cde6cdfe94d4af",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-10.zip",
+      "sha256": "6c45db6d53c47e1413c842bffba176aa58d8fe5bef0b1326ce5a4acb5b9abaef",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-11.zip",
+      "sha256": "e1bb556f0d0b00f4615c41048dc71377b91ea43351100c90a3750efd519d7682",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2025-12.zip",
+      "sha256": "18000c78612678f3daf1b493828f2c61f0e680f2a23f6bde34a4624504f228e5",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-01.zip",
+      "sha256": "b7fc86f2e15ed637796db819d03ec7fba66f2651ad1077cb143e2cd4bafc7e1d",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-02.zip",
+      "sha256": "1b474640f9646c08f2dac80db4b4716303972dbf35613f5c7da948e2f858b646",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-03.zip",
+      "sha256": "19e6e88c1a0c318fee6b8c570ed39fbfd4e3dcbcd917e0738347c3b03fad52c3",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-04.zip",
+      "sha256": "64ad28743203161c89a5c64582ed14a599a5d47addcffc3f7e2f07063ef9bb2b",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-05.zip",
+      "sha256": "b62dd555a8c1ecc25644f529e4cd351a835aeabaa70258909d9f1c328f427cd8",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-06.zip",
+      "sha256": "fffa72378e35dd0fc6faf22e8e7b5b22794201124e4727da92d6cb2b591459be",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-07.zip",
+      "sha256": "0ff2884392a6efe9a33063971dd583090124e916a3c8b59dca6949cb6ed81124",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-08.zip",
+      "sha256": "153df2d91fbf1fb06106fcba4660640f6299f9debf661c4f29664bc52eb74136",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-09.zip",
+      "sha256": "127c24c4cd9d2f6504dff2a82747eafd57067fd6d27919b1e3ac05e198ed603f",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-10.zip",
+      "sha256": "52012406e115a1f4966d729b1da32c9316bc2cc3d7dca26555259c88de37e939",
+      "sha256_verified": true
+    },
+    {
+      "name": "BNBUSDT-fundingRate-2026-11.zip",
+      "sha256": "3f77a0cd084d25a5b83e795f6fb1e5adcf5a8c5d88aac4bb834d9c715924e66b",
+      "sha256_verified": true
+    }
+  ],
+  "premium_files": [],
+  "missing_spot": [],
+  "missing_perp": [],
+  "gaps": [],
+  "rows": 13152,
+  "perp_matched_bars": 13152,
+  "basis_source": "traded_usdm_perp_minus_spot",
+  "funding_events_count": 1644
+}

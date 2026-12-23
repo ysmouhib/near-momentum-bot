@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ RT_FILES = [
     "lib.rt",
     "variant_fast_soa.rt",
     "variant_simd_wide.rt",
+    "hf_tick_sim.rt",
     "main.rt",
 ]
 
@@ -168,7 +170,7 @@ def run_kernel(mode: str, stdin_data: str | None = None, extra_args: str = "", c
         bin_path = _linux_bin_dir() / bin_name
         if not bin_path.exists():
             build_native_kernel()
-        cmd = [str(bin_path), "--mode", mode] + (extra_args.split() if extra_args else [])
+        cmd = [str(bin_path), "--mode", mode] + (shlex.split(extra_args) if extra_args else [])
     else:
         cmd = [
             "wsl", "-d", "Ubuntu", "--", "bash", "-lc",
@@ -189,15 +191,18 @@ def run_kernel(mode: str, stdin_data: str | None = None, extra_args: str = "", c
 
 
 def audit_avx2_disasm() -> dict[str, object]:
-    """Disassemble `step_arb_simd_4lane` via objdump and count emitted 256-bit AVX2 `ymm` instructions."""
+    """Disassemble `step_arb_simd_8lane` (or 4lane) via objdump and count emitted 256-bit AVX2 `ymm` instructions."""
     if not IS_WINDOWS and not (_linux_bin_dir() / "rattle_kernel").exists():
         build_native_kernel()
 
     script = """set -u
 BIN="$HOME/.cache/near-rattle-toolchain/bin/rattle_kernel"
-SYM=$(nm "$BIN" 2>/dev/null | grep "step_arb_simd_4lane" | head -n 1 | awk '{print $3}' || true)
+SYM=$(nm "$BIN" 2>/dev/null | grep "step_arb_simd_8lane" | head -n 1 | awk '{print $3}' || true)
 if [ -z "$SYM" ]; then
-  SYM=$(objdump -t "$BIN" 2>/dev/null | grep "step_arb_simd_4lane" | head -n 1 | awk '{print $NF}' || true)
+  SYM=$(objdump -t "$BIN" 2>/dev/null | grep "step_arb_simd_8lane" | head -n 1 | awk '{print $NF}' || true)
+fi
+if [ -z "$SYM" ]; then
+  SYM=$(nm "$BIN" 2>/dev/null | grep "step_arb_simd_4lane" | head -n 1 | awk '{print $3}' || true)
 fi
 echo "===SYMBOL:$SYM==="
 if [ -n "$SYM" ]; then

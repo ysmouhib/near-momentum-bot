@@ -15,11 +15,13 @@ _NORM = NormalDist()
 _EULER = 0.5772156649015329
 
 # Cumulative trials ledger carrying over near-momentum-bot v2's 219 trials honestly
-# + v3 trend pre-registered grid/ablation (20) + v4 market-neutral OU/GLFT grid (12) + ablation (6) = 257 trials.
+# + v3 trend pre-registered grid/ablation (20) + v4 market-neutral OU/GLFT grid & ablation (25)
+# + v5 HF millisecond microstructure & 10-asset Unified PM experiments (22) = 286 trials.
 V2_PRIOR_TRIALS = 219
 V3_PRE_REGISTERED_TRIALS = 20
 V4_ARB_PRE_REGISTERED_TRIALS = 25
-TRIALS_TRIED = V2_PRIOR_TRIALS + V3_PRE_REGISTERED_TRIALS + V4_ARB_PRE_REGISTERED_TRIALS
+V5_HF_AND_PORTFOLIO_TRIALS = 22
+TRIALS_TRIED = V2_PRIOR_TRIALS + V3_PRE_REGISTERED_TRIALS + V4_ARB_PRE_REGISTERED_TRIALS + V5_HF_AND_PORTFOLIO_TRIALS
 
 
 def skewness(x: np.ndarray) -> float:
